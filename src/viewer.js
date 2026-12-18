@@ -391,9 +391,10 @@ canvas.onpointermove = (e) => {
   if (hypot(dx, dy) > 5) drag.moved = true;
   if (drag.moved) {
     manual();
-    const speed = 2.7 / max(540, innerHeight);
-    yaw = drag.yaw - dx * speed;
-    pitch = clamp(drag.pitch + dy * speed, -1.41, 1.36);
+    const direction = e.pointerType === "touch" ? 1 : -1;
+    const speed = (direction * 2.7) / max(540, innerHeight);
+    yaw = drag.yaw + dx * speed;
+    pitch = clamp(drag.pitch - dy * speed, -1.41, 1.36);
   }
 };
 canvas.onpointerup = (e) => {
