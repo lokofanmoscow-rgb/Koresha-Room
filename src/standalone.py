@@ -13,7 +13,7 @@ for path in [docs / "room.bin", *(docs / "art").glob("*")]:
         "data:" + mime + ";base64," + base64.b64encode(path.read_bytes()).decode()
     )
 source = Path("src/viewer.js").read_text()
-for expression in ['"art/" + type + ".jpg"', '"art/" + name', '"room.bin?v=5"']:
+for expression in ['"art/" + type + ".jpg"', '"art/" + name', '"room.bin?v=6"']:
     assert expression in source
     key = '"room.bin"' if expression.startswith('"room.bin') else expression
     source = source.replace(expression, f"files[{key}]")
@@ -35,7 +35,7 @@ code = (
     + js
 )
 html = html.replace(
-    '<script defer src="room.js?v=5"></script>', "<script>" + code + "</script>"
+    '<script defer src="room.js?v=6"></script>', "<script>" + code + "</script>"
 )
 (build / "Koresha-Room.html").write_text(
     html + "<!--" + (docs / "credits.txt").read_text() + "-->"

@@ -748,6 +748,8 @@ for (label, c, k), items in sorted(groups.items(), key=lambda item: item[0][2]):
     me.normals_split_custom_set_from_vertices(n.tolist())
     ob = bpy.data.objects.new(label, me)
     ob.data.materials.append(mat(c, k))
+    if k == 8:
+        ob.visible_shadow = False
     sc.collection.objects.link(ob)
     a = np.empty((len(p), 12), dtype="f")
     a[:, :3] = p

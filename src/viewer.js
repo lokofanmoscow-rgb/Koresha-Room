@@ -575,7 +575,7 @@ async function start() {
   const loader = new T.TextureLoader();
   const done = () => $("#wait progress").value++;
   const [data, ...textures] = await Promise.all([
-    fetch("room.bin?v=5").then((r) => {
+    fetch("room.bin?v=6").then((r) => {
       if (!r.ok) throw Error("Missing geometry");
       done();
       return r.arrayBuffer();

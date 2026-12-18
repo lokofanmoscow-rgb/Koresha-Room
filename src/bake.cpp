@@ -44,7 +44,7 @@ Vec sphere[S];
 Vec lighting(Vertex v) {
   Vec p = v.pos, n = v.n;
   int k = v.kind;
-  if (k == 8 && n.x < -.9f)
+  if (k == 8)
     return {1.1f, 1.1f, 1.1f};
   if (k == 11)
     return {1.08, 1.08, 1.08};
@@ -116,13 +116,17 @@ int main() {
   in.read((char *)q.data(), nq * sizeof(Quad));
   if (!in)
     return 2;
+  // Keep the white lettering visible, but omit it from shadow and AO rays.
+  q.erase(remove_if(q.begin(), q.end(),
+                    [&](const Quad &face) { return v[face.a].kind == 8; }),
+          q.end());
   auto device = rtcNewDevice("threads=4");
   scene = rtcNewScene(device);
   auto geom = rtcNewGeometry(device, RTC_GEOMETRY_TYPE_QUAD);
   rtcSetSharedGeometryBuffer(geom, RTC_BUFFER_TYPE_VERTEX, 0, RTC_FORMAT_FLOAT3,
                              v.data(), 0, sizeof(Vertex), nv);
   rtcSetSharedGeometryBuffer(geom, RTC_BUFFER_TYPE_INDEX, 0, RTC_FORMAT_UINT4,
-                             q.data(), 0, sizeof(Quad), nq);
+                             q.data(), 0, sizeof(Quad), q.size());
   rtcCommitGeometry(geom);
   rtcAttachGeometry(scene, geom);
   rtcReleaseGeometry(geom);
