@@ -13,7 +13,7 @@
       content="Четыре портрета, две банки и один чек. Загляни в комнату корешей."
     />
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="room.css" />
+    <link rel="stylesheet" href="room.css?v=3" />
   </head>
   <body>
     <canvas
@@ -94,6 +94,12 @@
       <button id="close" aria-label="Закрыть">×</button>
       <section id="instructions">
         <h2>Как осмотреться</h2>
+        <fieldset id="direction">
+          <legend>Что движется за пальцем?</legend>
+          <label><input type="radio" name="follow" value="camera" />Камера</label>
+          <label><input type="radio" name="follow" value="room" />Картинка</label>
+          <div id="example" aria-live="polite"></div>
+        </fieldset>
         <p>
           Проведите пальцем или потяните мышью, чтобы повернуться. Для ходьбы
           используйте джойстик, стрелки или WASD.
@@ -113,6 +119,6 @@
       <div>Комната корешей</div>
       <progress max="11" value="0"></progress>
     </div>
-    <script defer src="room.js"></script>
+    <script defer src="room.js?v=3"></script>
   </body>
 </html>

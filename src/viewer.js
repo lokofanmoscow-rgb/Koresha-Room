@@ -342,6 +342,34 @@ function show(type, id) {
 const receipt = () => (near ? show("receipt") : go(1));
 pin.onclick = receipt;
 $("#help").onclick = () => show("help");
+const modeKey = "koresha.follow";
+const url = new URL(location.href);
+let follow = url.searchParams.get("follow");
+if (follow !== "room" && follow !== "camera") {
+  try {
+    follow = localStorage.getItem(modeKey);
+  } catch {
+    // Storage can be disabled in embedded browsers.
+  }
+}
+function setFollow(mode) {
+  follow = mode === "room" ? "room" : "camera";
+  $('#direction input[value="' + follow + '"]').checked = true;
+  $("#example").textContent = follow === "camera"
+    ? "Ведёте вправо — поворачиваетесь к книжным полкам."
+    : "Ведёте вправо — портреты сдвигаются вправо, в кадре появляется окно.";
+  try {
+    localStorage.setItem(modeKey, follow);
+    if (url.searchParams.has("follow")) {
+      url.searchParams.delete("follow");
+      history.replaceState(null, "", url);
+    }
+  } catch {
+    // Keep the choice in memory for this visit.
+  }
+}
+setFollow(follow);
+$("#direction").onchange = (e) => setFollow(e.target.value);
 $("#close").onclick = () => modal.close();
 modal.onclick = (e) => {
   if (
@@ -391,7 +419,7 @@ canvas.onpointermove = (e) => {
   if (hypot(dx, dy) > 5) drag.moved = true;
   if (drag.moved) {
     manual();
-    const direction = e.pointerType === "touch" ? 1 : -1;
+    const direction = follow === "camera" ? 1 : -1;
     const speed = (direction * 2.7) / max(540, innerHeight);
     yaw = drag.yaw + dx * speed;
     pitch = clamp(drag.pitch - dy * speed, -1.41, 1.36);

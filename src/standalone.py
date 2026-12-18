@@ -24,7 +24,7 @@ css = (docs / "room.css").read_text().replace("url(art/friends.jpg)", "var(--fri
 html = (
     (docs / "index.html")
     .read_text()
-    .replace('<link rel="stylesheet" href="room.css" />', "<style>" + css + "</style>")
+    .replace('<link rel="stylesheet" href="room.css?v=3" />', "<style>" + css + "</style>")
 )
 code = (
     "const files="
@@ -33,7 +33,7 @@ code = (
     + js
 )
 html = html.replace(
-    '<script defer src="room.js"></script>', "<script>" + code + "</script>"
+    '<script defer src="room.js?v=3"></script>', "<script>" + code + "</script>"
 )
 (build / "Koresha-Room.html").write_text(
     html + "<!--" + (docs / "credits.txt").read_text() + "-->"
