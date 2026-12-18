@@ -33,6 +33,7 @@ const maps = [
   "rug.png",
   "wood.jpg",
   "poster.jpg",
+  "referee.jpg",
 ];
 const vertexShader = `
  attribute vec3 tint, light;
@@ -197,6 +198,15 @@ function go(i, instant = false) {
     thin
       ? [1.01, 0.41, 1.65, PI, -0.07, clamp(46 / ratio, 76, 110)]
       : [1.05, -0.24, 1.5, PI, -0.047, clamp(86 / ratio, 49, 88)],
+    // Direct link to the new wall, without an extra navigation button.
+    [
+      0.42,
+      0.69,
+      1.65,
+      PI / 2,
+      0.055,
+      clamp((2 * Math.atan(0.465 / ratio) * 180) / PI, 51, 108),
+    ],
   ];
   const dest = poses[i];
   view = i;
@@ -363,6 +373,7 @@ function show(type, id) {
       receipt: "Чек из паба Моллис",
       landscape: "Вид из окна",
       poster: "Афиша Макса Коржа в Стамбуле",
+      referee: "Портрет футбольного судьи",
     }[type];
     img.style.cursor = "zoom-in";
     img.onclick = (e) => {
@@ -429,6 +440,7 @@ function pick(a, b) {
   const hit = ray.intersectObject(room, false)[0];
   if (!hit) return;
   const k = room.material[hit.face.materialIndex].defines.K;
+  if (k === 21) return show("referee");
   if (k === 20) return show("poster");
   if (hit.point.distanceTo(disc) < 0.24) return vinyl.toggle();
   if (k === 13) return receipt();
@@ -563,7 +575,7 @@ async function start() {
   const loader = new T.TextureLoader();
   const done = () => $("#wait progress").value++;
   const [data, ...textures] = await Promise.all([
-    fetch("room.bin?v=4").then((r) => {
+    fetch("room.bin?v=5").then((r) => {
       if (!r.ok) throw Error("Missing geometry");
       done();
       return r.arrayBuffer();
@@ -578,6 +590,7 @@ async function start() {
   ]);
   decode(gunzipSync(new Uint8Array(data)), textures);
   if (url.searchParams.get("view") === "vinyl") view = 4;
+  if (url.searchParams.get("view") === "referee") view = 5;
   resize();
   window.addEventListener("resize", resize);
   draw();

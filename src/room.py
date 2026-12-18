@@ -36,6 +36,7 @@ maps = {
     18: "rug.png",
     19: "wood.jpg",
     20: "poster.jpg",
+    21: "referee.jpg",
 }
 
 
@@ -540,52 +541,127 @@ def plant(x, y, z, s):
 
 plant(-2.282, 2.248, 0.012, 1.13)
 plant(-2.344, -2.262, 0.012, 1.42)
+part = "Портрет судьи"
+# The left bay on the east wall, viewed from the room. Screen right is -Y.
+cy, cz = 0.69, 2.05
+box(dark, 3.01, cy, cz, 0.078, 1.68, 1.16, 1, 0.05)
+for width, height, thickness, x, color, layer in [
+    (1.68, 1.16, 0.056, 2.96, oak, 1),
+    (1.664, 1.144, 0.012, 2.944, gold, 2),
+    (1.57, 1.05, 0.009, 2.945, brass, 2),
+]:
+    for side in (-1, 1):
+        box(
+            color,
+            x,
+            cy + side * (width - thickness) / 2,
+            cz,
+            0.027,
+            thickness,
+            height,
+            layer,
+            0.05,
+        )
+        box(
+            color,
+            x,
+            cy,
+            cz + side * (height - thickness) / 2,
+            0.027,
+            width - 2 * thickness,
+            thickness,
+            layer,
+            0.05,
+        )
+quad(white, (2.961, cy, cz), (0, -1.566, 0), (0, 0, 1.044), 21, 0.03)
+
+
+def wall_caption(text, center_y, center_z, width):
+    """Extrude Cyrillic type in Blender and export it as regular two-by-two patches."""
+    curve = bpy.data.curves.new(text, "FONT")
+    curve.body = text
+    font = bpy.data.fonts.load(
+        os.environ.get(
+            "ROOM_FONT", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+        )
+    )
+    curve.font = font
+    curve.resolution_u = 5
+    curve.extrude = 0.045
+    obj = bpy.data.objects.new(text, curve)
+    sc.collection.objects.link(obj)
+    bpy.context.view_layer.update()
+    mesh = obj.to_mesh()
+    verts = np.array([v.co[:] for v in mesh.vertices])
+    extent = np.ptp(verts, axis=0)
+    verts -= (verts.min(axis=0) + verts.max(axis=0)) / 2
+    verts *= width / extent[0]
+    points = verts[:, [2, 0, 1]] * [-1, -1, 1] + [3.04, center_y, center_z]
+    # Bisect the edge opposite A to match the web mesh's quad indexing.
+    for tri in mesh.loop_triangles:
+        a, b, c = points[list(tri.vertices)]
+        normal = np.cross(b - a, c - a)
+        if np.linalg.norm(normal) > 1e-10:
+            grid(
+                white,
+                [[a, b], [c, (b + c) / 2]],
+                8,
+                n=np.broadcast_to(normal, (2, 2, 3)),
+            )
+    obj.to_mesh_clear()
+    bpy.data.objects.remove(obj, do_unlink=True)
+    bpy.data.curves.remove(curve)
+    bpy.data.fonts.remove(font)
+
+
+part = "АНАЛ ТАНАШЕВ"
+wall_caption(part, cy, 1.265, 1.54)
+
+
+def book_rows(yc):
+    for z in (0.773, 1.228, 1.683, 2.138):
+        y = yc - 0.762
+        for i in range(18):
+            w = random.uniform(0.036, 0.103)
+            h = random.uniform(0.226, 0.381)
+            if y + w > yc + 0.8:
+                break
+            if i == 8:
+                y += 0.18
+            if y + w > yc + 0.8:
+                break
+            x = random.uniform(2.607, 2.671)
+            col = random.choice(
+                [
+                    "944d30",
+                    "543e37",
+                    "365750",
+                    "1b303a",
+                    "c8af83",
+                    "694a26",
+                    "7b3324",
+                ]
+            )
+            yield x, y, z, w, h, col
+            y += w
+
+
 part = "Книжные полки"
-for yc in [0.59, -1.23]:
-    box(dark, 2.984, yc, 1.33, 0.105, 1.76, 2.648, 1)
-    for j in [-1, 1]:
-        box(oak, 2.78, yc + 0.849 * j, 1.33, 0.46, 0.063, 2.647, 1)
-    for z in [0.115, 0.773, 1.228, 1.683, 2.138, 2.593]:
-        box(oak, 2.78, yc, z, 0.49, 1.76, 0.06, 1)
-        if z > 0.77 and z < 2.5:
-            y = yc - 0.762
-            for i in range(18):
-                w = random.uniform(0.036, 0.103)
-                h = random.uniform(0.226, 0.381)
-                if y + w > yc + 0.8:
-                    break
-                if i == 8:
-                    y += 0.18
-                if y + w > yc + 0.8:
-                    break
-                x = random.uniform(2.607, 2.671)
-                col = random.choice(
-                    [
-                        "944d30",
-                        "543e37",
-                        "365750",
-                        "1b303a",
-                        "c8af83",
-                        "694a26",
-                        "7b3324",
-                    ]
-                )
-                box(col, x + 0.126, y + w / 2, z + 0.03 + h / 2, 0.252, w - 0.003, h, 5)
-                for off in [0.045, h - 0.052]:
-                    box(
-                        gold,
-                        x - 0.001,
-                        y + w / 2,
-                        z + 0.03 + off,
-                        0.004,
-                        w * 0.82,
-                        0.006,
-                        2,
-                    )
-                y += w
-    for j in [-1, 1]:
-        box("6a3e24", 2.596, yc + 0.406 * j, 0.441, 0.067, 0.803, 0.592, 1)
-        soft(gold, 2.54, yc + 0.095 * j, 0.493, 0.05, 0.04, 0.04, 2, 1, m=12)
+# Keep the original RNG sequence so the remaining books stay in their places.
+list(book_rows(0.59))
+yc = -1.23
+box(dark, 2.984, yc, 1.33, 0.105, 1.76, 2.648, 1)
+for j in [-1, 1]:
+    box(oak, 2.78, yc + 0.849 * j, 1.33, 0.46, 0.063, 2.647, 1)
+for z in [0.115, 0.773, 1.228, 1.683, 2.138, 2.593]:
+    box(oak, 2.78, yc, z, 0.49, 1.76, 0.06, 1)
+for x, y, z, w, h, col in book_rows(yc):
+    box(col, x + 0.126, y + w / 2, z + 0.03 + h / 2, 0.252, w - 0.003, h, 5)
+    for off in [0.045, h - 0.052]:
+        box(gold, x - 0.001, y + w / 2, z + 0.03 + off, 0.004, w * 0.82, 0.006, 2)
+for j in [-1, 1]:
+    box("6a3e24", 2.596, yc + 0.406 * j, 0.441, 0.067, 0.803, 0.592, 1)
+    soft(gold, 2.54, yc + 0.095 * j, 0.493, 0.05, 0.04, 0.04, 2, 1, m=12)
 part = "Дверь"
 box(dark, -1.54, -2.89, 1.19, 1.31, 0.119, 2.38, 1)
 for z in [0.62, 1.72]:

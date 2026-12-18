@@ -44,6 +44,8 @@ Vec sphere[S];
 Vec lighting(Vertex v) {
   Vec p = v.pos, n = v.n;
   int k = v.kind;
+  if (k == 8 && n.x < -.9f)
+    return {1.1f, 1.1f, 1.1f};
   if (k == 11)
     return {1.08, 1.08, 1.08};
   if (k == 4)
@@ -95,7 +97,7 @@ Vec lighting(Vertex v) {
               .99 / (.7 + dz * .47);
     light = light + Vec{1, .715, .405} * (ao * f);
   }
-  if (k == 10 || k == 20 || (k >= 14 && k <= 17))
+  if (k == 10 || k == 20 || k == 21 || (k >= 14 && k <= 17))
     light = light * .43 + Vec{.68, .64, .59};
   if (k == 12 || k == 13)
     light = light * .61 + Vec{.49, .47, .44};
