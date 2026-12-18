@@ -287,7 +287,7 @@ function draw() {
     w >= innerHeight - 65;
   pin.hidden = !!anim || (!valid && !fallback) || view === 2 || view === 3;
   if (!pin.hidden) {
-    pin.lastChild.textContent = near ? "Открыть чек" : "К столу";
+    pin.lastElementChild.textContent = near ? "Открыть чек" : "К столу";
     const px = clamp(u, 25, innerWidth - pin.offsetWidth);
     pin.style.transform =
       "translate(" +
@@ -414,7 +414,7 @@ function joystick(e) {
     n = max(0.69 * R, hypot(a, b));
   touchX = a / n;
   touchY = b / n;
-  stick.lastChild.style.transform =
+  stick.lastElementChild.style.transform =
     "translate(" + touchX * R * 0.55 + "px," + touchY * R * 0.55 + "px)";
 }
 stick.onpointerdown = (e) => {
@@ -424,7 +424,7 @@ stick.onpointerdown = (e) => {
 stick.onpointermove = joystick;
 stick.onlostpointercapture = () => {
   touchX = touchY = 0;
-  stick.lastChild.style.transform = "";
+  stick.lastElementChild.style.transform = "";
 };
 window.addEventListener("keydown", (e) => {
   if (modal.open || e.altKey || e.ctrlKey || e.metaKey) return;
