@@ -13,7 +13,7 @@
       content="Четыре портрета, две банки и один чек. Загляни в комнату корешей."
     />
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="room.css?v=3" />
+    <link rel="stylesheet" href="room.css?v=4" />
   </head>
   <body>
     <canvas
@@ -88,16 +88,33 @@
           <path d="M4 20V10a8 8 0 0 1 16 0v10m-18 1h20M12 2v19M4 10h16" /></svg
         >Окно
       </button>
+      <button data-go="4">
+        <svg viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="10" />
+          <circle cx="12" cy="12" r="3" />
+          <path d="M5 12a7 7 0 0 1 7-7m0 14a7 7 0 0 0 7-7" />
+        </svg>
+        Винил
+      </button>
     </nav>
     <button id="pin" hidden><i></i><span>К столу</span></button>
+    <button id="vinyl" hidden aria-pressed="false">▶︎ Жить в кайф</button>
+    <div id="track" role="status" hidden>
+      <span></span>
+      <a target="_blank" rel="noopener noreferrer" hidden></a>
+    </div>
     <dialog id="modal">
       <button id="close" aria-label="Закрыть">×</button>
       <section id="instructions">
         <h2>Как осмотреться</h2>
         <fieldset id="direction">
           <legend>Что движется за пальцем?</legend>
-          <label><input type="radio" name="follow" value="camera" />Камера</label>
-          <label><input type="radio" name="follow" value="room" />Картинка</label>
+          <label
+            ><input type="radio" name="follow" value="camera" />Камера</label
+          >
+          <label
+            ><input type="radio" name="follow" value="room" />Картинка</label
+          >
           <div id="example" aria-live="polite"></div>
         </fieldset>
         <p>
@@ -105,8 +122,12 @@
           используйте джойстик, стрелки или WASD.
         </p>
         <p>
-          Кнопки внизу перенесут к предметам. Нажмите на портрет или вид из
-          окна, чтобы рассмотреть поближе.
+          Кнопки внизу перенесут к предметам. Нажмите на портрет, афишу или вид
+          из окна, чтобы рассмотреть поближе.
+        </p>
+        <p>
+          Нажмите на пластинку, чтобы послушать фрагмент «Жить в кайф». Ещё одно
+          нажатие остановит его и вернёт прежний звук.
         </p>
         <p>
           Подойдите к столу и нажмите на чек или подсказку. С клавиатуры
@@ -117,8 +138,8 @@
     </dialog>
     <div id="wait">
       <div>Комната корешей</div>
-      <progress max="11" value="0"></progress>
+      <progress max="12" value="0"></progress>
     </div>
-    <script defer src="room.js?v=3"></script>
+    <script defer src="room.js?v=4"></script>
   </body>
 </html>

@@ -393,3 +393,64 @@ progress {
     width: 18px;
   }
 }
+#vinyl,
+#track {
+  position: absolute;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  border: 1px solid #edcd8c9c;
+  border-radius: 22px;
+  background: #211b14ed;
+  color: var(--gold);
+  font-size: 14px;
+  padding: 9px 14px;
+}
+#vinyl {
+  top: 0;
+  left: 0;
+  height: 40px;
+  font-weight: 550;
+}
+#vinyl[aria-pressed="true"],
+#vinyl:hover {
+  background: var(--gold);
+  color: #302216;
+}
+#track {
+  left: 50%;
+  top: calc(78px + env(safe-area-inset-top));
+  transform: translateX(-50%);
+  text-align: center;
+}
+#track a {
+  color: var(--cream);
+  margin-left: 5px;
+}
+@media (max-width: 700px) {
+  nav {
+    max-width: 97vw;
+    gap: 1px;
+  }
+  nav button {
+    min-width: 0;
+    padding: 0 clamp(4px, 2.1vw, 12px);
+  }
+}
+@media (max-width: 370px) {
+  nav button {
+    font-size: 10px;
+    padding: 0 5px;
+  }
+}
+@media (min-width: 851px) and (max-width: 945px) {
+  nav button {
+    padding: 0 12px;
+  }
+}
+@media (max-height: 500px) {
+  #track {
+    top: calc(13px + env(safe-area-inset-top));
+    max-width: 37vw;
+    font-size: 12px;
+  }
+}

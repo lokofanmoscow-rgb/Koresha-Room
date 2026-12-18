@@ -95,7 +95,7 @@ Vec lighting(Vertex v) {
               .99 / (.7 + dz * .47);
     light = light + Vec{1, .715, .405} * (ao * f);
   }
-  if (k == 10 || (k >= 14 && k <= 17))
+  if (k == 10 || k == 20 || (k >= 14 && k <= 17))
     light = light * .43 + Vec{.68, .64, .59};
   if (k == 12 || k == 13)
     light = light * .61 + Vec{.49, .47, .44};

@@ -1,5 +1,6 @@
 import * as T from "three";
 import { gunzipSync } from "fflate";
+import { vinyl } from "./vinyl.js";
 const $ = (s) => document.querySelector(s);
 const canvas = $("#scene"),
   pin = $("#pin"),
@@ -31,6 +32,7 @@ const maps = [
   "mow.png",
   "rug.png",
   "wood.jpg",
+  "poster.jpg",
 ];
 const vertexShader = `
  attribute vec3 tint, light;
@@ -192,6 +194,9 @@ function go(i, instant = false) {
       0.095,
       thin ? 89 : clamp(108 / ratio, 62, 81),
     ],
+    thin
+      ? [1.01, 0.41, 1.65, PI, -0.07, clamp(46 / ratio, 76, 110)]
+      : [1.05, -0.24, 1.5, PI, -0.047, clamp(86 / ratio, 49, 88)],
   ];
   const dest = poses[i];
   view = i;
@@ -257,6 +262,31 @@ function walk(dt) {
   z += (1.46 - z) * dt * 4;
 }
 const target = new T.Vector3();
+// Keep the control below the actual disc, also reachable on small screens.
+const disc = new T.Vector3(1.7784, -2.5834, 0.792);
+function positionVinyl() {
+  const p = target.copy(disc).project(camera);
+  const left = (innerWidth * (1 + p.x)) / 2;
+  const top = (innerHeight * (1 - p.y)) / 2;
+  const button = $("#vinyl");
+  button.hidden =
+    !!anim ||
+    p.z >= 1 ||
+    p.z <= 0 ||
+    left < 0 ||
+    left > innerWidth ||
+    top < 65 ||
+    top > innerHeight - 55;
+  if (button.hidden) return;
+  const u = clamp(
+    left - button.offsetWidth / 2,
+    8,
+    innerWidth - button.offsetWidth - 8,
+  );
+  const w = top + 32 > innerHeight - 125 ? top - 66 : top + 32;
+  button.style.transform = "translate(" + u + "px," + w + "px)";
+  vinyl.prepare();
+}
 function draw() {
   camera.position.set(x, y, z);
   camera.lookAt(
@@ -267,6 +297,7 @@ function draw() {
   camera.fov = fov;
   camera.updateProjectionMatrix();
   renderer.render(scene, camera);
+  positionVinyl();
   near = hypot(x - 0.182, y + 0.834) < 1.17;
   const p = target.set(0.182, -0.834, 0.831).project(camera);
   const u = (innerWidth * (1 + p.x)) / 2,
@@ -285,7 +316,7 @@ function draw() {
     u > 0 &&
     u < innerWidth &&
     w >= innerHeight - 65;
-  pin.hidden = !!anim || (!valid && !fallback) || view === 2 || view === 3;
+  pin.hidden = !!anim || (!valid && !fallback) || view >= 2;
   if (!pin.hidden) {
     pin.lastElementChild.textContent = near ? "Открыть чек" : "К столу";
     const px = clamp(u, 25, innerWidth - pin.offsetWidth);
@@ -328,7 +359,11 @@ function show(type, id) {
   } else if (type !== "help") {
     const img = new Image();
     img.src = "art/" + type + ".jpg";
-    img.alt = type === "receipt" ? "Чек из паба Моллис" : "Вид из окна";
+    img.alt = {
+      receipt: "Чек из паба Моллис",
+      landscape: "Вид из окна",
+      poster: "Афиша Макса Коржа в Стамбуле",
+    }[type];
     img.style.cursor = "zoom-in";
     img.onclick = (e) => {
       e.stopPropagation();
@@ -355,9 +390,10 @@ if (follow !== "room" && follow !== "camera") {
 function setFollow(mode) {
   follow = mode === "room" ? "room" : "camera";
   $('#direction input[value="' + follow + '"]').checked = true;
-  $("#example").textContent = follow === "camera"
-    ? "Ведёте вправо — поворачиваетесь к книжным полкам."
-    : "Ведёте вправо — портреты сдвигаются вправо, в кадре появляется окно.";
+  $("#example").textContent =
+    follow === "camera"
+      ? "Ведёте вправо — поворачиваетесь к книжным полкам."
+      : "Ведёте вправо — портреты сдвигаются вправо, в кадре появляется окно.";
   try {
     localStorage.setItem(modeKey, follow);
     if (url.searchParams.has("follow")) {
@@ -393,6 +429,8 @@ function pick(a, b) {
   const hit = ray.intersectObject(room, false)[0];
   if (!hit) return;
   const k = room.material[hit.face.materialIndex].defines.K;
+  if (k === 20) return show("poster");
+  if (hit.point.distanceTo(disc) < 0.24) return vinyl.toggle();
   if (k === 13) return receipt();
   if (k === 11) return show("landscape");
   if (k === 10) return show("person", Math.floor(hit.uv.x * 4));
@@ -473,8 +511,15 @@ window.onblur = () => {
 };
 // Quiet Rhodes-like chords, synthesized locally after an explicit tap.
 let ctx,
+  ambient,
   timer,
   bar = 0;
+$("#vinyl").onclick = vinyl.toggle;
+function updateAmbient() {
+  if (ambient)
+    ambient.gain.setTargetAtTime(vinyl.playing ? 0 : 1, ctx.currentTime, 0.045);
+}
+vinyl.onchange = updateAmbient;
 function chords() {
   const notes = [
     [43, 55, 58, 62, 65],
@@ -490,18 +535,23 @@ function chords() {
     g.gain.setValueAtTime(0, at);
     g.gain.linearRampToValueAtTime(0.052, at + 0.08);
     g.gain.exponentialRampToValueAtTime(0.0001, at + 4.4);
-    o.connect(g).connect(ctx.destination);
+    o.connect(g).connect(ambient);
     o.start(at);
     o.stop(at + 4.5);
   });
 }
 $("#sound").onclick = async () => {
-  ctx ??= new AudioContext();
+  if (!ctx) {
+    ctx = new AudioContext();
+    ambient = ctx.createGain();
+    ambient.connect(ctx.destination);
+  }
   if (timer) {
     clearInterval(timer);
     timer = null;
     await ctx.suspend();
   } else {
+    ambient.gain.value = vinyl.playing ? 0 : 1;
     await ctx.resume();
     chords();
     timer = setInterval(chords, 2800);
@@ -513,7 +563,7 @@ async function start() {
   const loader = new T.TextureLoader();
   const done = () => $("#wait progress").value++;
   const [data, ...textures] = await Promise.all([
-    fetch("room.bin").then((r) => {
+    fetch("room.bin?v=4").then((r) => {
       if (!r.ok) throw Error("Missing geometry");
       done();
       return r.arrayBuffer();
@@ -527,6 +577,7 @@ async function start() {
     }),
   ]);
   decode(gunzipSync(new Uint8Array(data)), textures);
+  if (url.searchParams.get("view") === "vinyl") view = 4;
   resize();
   window.addEventListener("resize", resize);
   draw();

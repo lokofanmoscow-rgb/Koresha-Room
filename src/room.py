@@ -35,6 +35,7 @@ maps = {
     17: "mow.png",
     18: "rug.png",
     19: "wood.jpg",
+    20: "poster.jpg",
 }
 
 
@@ -626,6 +627,12 @@ for i in range(12):
     )
 for dx, dz in [(0.23, 0.14), (-0.303, 0.206)]:
     rod(ink, (1.22, -2.78, 2.233), (1.22 + dx, -2.78, 2.233 + dz), 0.014)
+part = "Афиша • Макс Корж"
+# Looking towards the turntable, screen right is the negative X direction.
+box(ink, 0, -2.917, 1.74, 1.18, 0.06, 1.46, 1)
+frame(0, -2.846, 1.74, 1.18, 1.46, 0.03, dark, 1)
+frame(0, -2.831, 1.74, 1.15, 1.43, 0.009, gold, 2)
+quad(white, (0, -2.851, 1.74), (-1.12, 0, 0), (0, 0, 1.4), 20, 0.035)
 part = "Люстра"
 cyl(brass, 0, -0.52, 3.217, 0.206, 0.063, 2, 0.245)
 cyl(dark, 0, -0.52, 3.067, 0.02, 0.312, 2)

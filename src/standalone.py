@@ -13,18 +13,20 @@ for path in [docs / "room.bin", *(docs / "art").glob("*")]:
         "data:" + mime + ";base64," + base64.b64encode(path.read_bytes()).decode()
     )
 source = Path("src/viewer.js").read_text()
-for expression in ['"art/" + type + ".jpg"', '"art/" + name', '"room.bin"']:
+for expression in ['"art/" + type + ".jpg"', '"art/" + name', '"room.bin?v=4"']:
     assert expression in source
-    source = source.replace(expression, "files[" + expression + "]")
+    key = '"room.bin"' if expression.startswith('"room.bin') else expression
+    source = source.replace(expression, f"files[{key}]")
 js = subprocess.check_output(
-    ["node_modules/.bin/esbuild", "--bundle", "--target=es2020", "--minify"],
+    ["../node_modules/.bin/esbuild", "--bundle", "--target=es2020", "--minify"],
+    cwd="src",
     input=source.encode(),
 ).decode()
 css = (docs / "room.css").read_text().replace("url(art/friends.jpg)", "var(--friends)")
 html = (
     (docs / "index.html")
     .read_text()
-    .replace('<link rel="stylesheet" href="room.css?v=3" />', "<style>" + css + "</style>")
+    .replace('<link rel="stylesheet" href="room.css?v=4" />', "<style>" + css + "</style>")
 )
 code = (
     "const files="
@@ -33,7 +35,7 @@ code = (
     + js
 )
 html = html.replace(
-    '<script defer src="room.js?v=3"></script>', "<script>" + code + "</script>"
+    '<script defer src="room.js?v=4"></script>', "<script>" + code + "</script>"
 )
 (build / "Koresha-Room.html").write_text(
     html + "<!--" + (docs / "credits.txt").read_text() + "-->"
