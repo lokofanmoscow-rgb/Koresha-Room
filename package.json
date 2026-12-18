@@ -1,0 +1,17 @@
+{
+  "name": "koresha-room",
+  "private": true,
+  "scripts": {
+    "bundle": "esbuild src/viewer.js --bundle --minify --target=es2020 --outfile=docs/room.js",
+    "start": "python3 -m http.server 3000 --directory docs",
+    "rug": "node src/textures.cjs"
+  },
+  "dependencies": {
+    "three": "0.169.0",
+    "fflate": "0.8.4"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "@resvg/resvg-js": "2.6.2"
+  }
+}
