@@ -253,6 +253,7 @@ dialog[open] {
   line-height: 1;
 }
 #photo {
+  grid-template: minmax(100%, max-content) / minmax(100%, max-content);
   display: grid;
   place-items: center;
   width: 100%;

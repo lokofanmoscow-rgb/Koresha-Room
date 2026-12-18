@@ -370,7 +370,8 @@ function pick(a, b) {
   if (k === 10) return show("person", Math.floor(hit.uv.x * 4));
   if (k === 19 || k === 12) go(1);
 }
-let drag = null;
+let drag = null,
+  tapped = false;
 canvas.onpointerdown = (e) => {
   if (drag || !room) return;
   canvas.setPointerCapture(e.pointerId);
@@ -397,8 +398,12 @@ canvas.onpointermove = (e) => {
 };
 canvas.onpointerup = (e) => {
   if (drag?.id !== e.pointerId) return;
-  if (!drag.moved) pick(e.clientX, e.clientY);
+  tapped = !drag.moved;
   drag = null;
+};
+canvas.onclick = (e) => {
+  if (tapped) pick(e.clientX, e.clientY);
+  tapped = false;
 };
 canvas.onpointercancel = () => (drag = null);
 canvas.onwheel = (e) => {
