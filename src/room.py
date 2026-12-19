@@ -662,6 +662,27 @@ for x, y, z, w, h, col in book_rows(yc):
 for j in [-1, 1]:
     box("6a3e24", 2.596, yc + 0.406 * j, 0.441, 0.067, 0.803, 0.592, 1)
     soft(gold, 2.54, yc + 0.095 * j, 0.493, 0.05, 0.04, 0.04, 2, 1, m=12)
+part = "Альбом корешей"
+# The gap in the second row, with the gilded spine just past the shelf edge.
+# Material 9 lets the viewer lift this whole volume out while reading.
+by, bz = -1.36, 1.443
+leather = "982b34"
+box(ivory, 2.681, by, bz, 0.294, 0.087, 0.35, 9)
+for side in [-1, 1]:
+    box(leather, 2.665, by + side * 0.05, bz, 0.335, 0.013, 0.37, 9)
+box(leather, 2.508, by, bz, 0.034, 0.112, 0.37, 9)
+for offset in [-0.154, -0.141, 0.141, 0.154]:
+    box(gold, 2.49, by, bz + offset, 0.004, 0.104, 0.005, 9)
+for side in [-1, 1]:
+    for dz in [-1, 1]:
+        rod(
+            gold,
+            (2.488, by + side * 0.029, bz),
+            (2.488, by, bz + dz * 0.043),
+            0.003,
+            9,
+            m=8,
+        )
 part = "Дверь"
 box(dark, -1.54, -2.89, 1.19, 1.31, 0.119, 2.38, 1)
 for z in [0.62, 1.72]:

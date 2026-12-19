@@ -1,6 +1,7 @@
 import * as T from "three";
 import { gunzipSync } from "fflate";
 import { vinyl } from "./vinyl.js";
+import { openBook } from "./book.js";
 const $ = (s) => document.querySelector(s);
 const canvas = $("#scene"),
   pin = $("#pin"),
@@ -195,9 +196,7 @@ function go(i, instant = false) {
       0.095,
       thin ? 89 : clamp(108 / ratio, 62, 81),
     ],
-    thin
-      ? [1.01, 0.41, 1.65, PI, -0.07, clamp(46 / ratio, 76, 110)]
-      : [1.05, -0.24, 1.5, PI, -0.047, clamp(86 / ratio, 49, 88)],
+    [1.75, -1.42, 1.45, PI, -0.42, thin ? 79 : 60],
     // Direct link to the new wall, without an extra navigation button.
     [
       0.42,
@@ -207,6 +206,8 @@ function go(i, instant = false) {
       0.055,
       clamp((2 * Math.atan(0.465 / ratio) * 180) / PI, 51, 108),
     ],
+    [1.39, -1.36, 1.45, PI / 2, 0, thin ? 82 : 62],
+    [1.01, 0.41, 1.65, PI, -0.07, thin ? clamp(46 / ratio, 76, 110) : 50],
   ];
   const dest = poses[i];
   view = i;
@@ -274,13 +275,51 @@ function walk(dt) {
 const target = new T.Vector3();
 // Keep the control below the actual disc, also reachable on small screens.
 const disc = new T.Vector3(1.7784, -2.5834, 0.792);
+const book = new T.Vector3(2.485, -1.36, 1.443);
+const reader = $("#reader");
+const read = $("#read");
+const inReach = (pt) => !anim && hypot(x - pt.x, y - pt.y) <= 1.38;
+function positionBook() {
+  const p = target.copy(book).project(camera);
+  const left = (innerWidth * (1 + p.x)) / 2;
+  const top = (innerHeight * (1 - p.y)) / 2;
+  read.hidden =
+    !inReach(book) ||
+    p.z <= 0 ||
+    p.z >= 1 ||
+    left < 0 ||
+    left > innerWidth ||
+    top < 60 ||
+    top > innerHeight - 65;
+  if (read.hidden) return;
+  const u = clamp(
+    left - read.offsetWidth / 2,
+    8,
+    innerWidth - read.offsetWidth - 8,
+  );
+  read.style.transform =
+    "translate(" + u + "px," + min(top + 26, innerHeight - 134) + "px)";
+}
+function takeBook() {
+  if (!inReach(book) || reader.open) return;
+  keys.clear();
+  touchX = touchY = 0;
+  const cover = room.material.find((m) => m.defines.K === 9);
+  cover.visible = false;
+  renderer.render(scene, camera);
+  openBook(() => {
+    cover.visible = true;
+    dirty = true;
+  });
+}
+read.onclick = takeBook;
 function positionVinyl() {
   const p = target.copy(disc).project(camera);
   const left = (innerWidth * (1 + p.x)) / 2;
   const top = (innerHeight * (1 - p.y)) / 2;
   const button = $("#vinyl");
   button.hidden =
-    !!anim ||
+    !inReach(disc) ||
     p.z >= 1 ||
     p.z <= 0 ||
     left < 0 ||
@@ -308,6 +347,7 @@ function draw() {
   camera.updateProjectionMatrix();
   renderer.render(scene, camera);
   positionVinyl();
+  positionBook();
   near = hypot(x - 0.182, y + 0.834) < 1.17;
   const p = target.set(0.182, -0.834, 0.831).project(camera);
   const u = (innerWidth * (1 + p.x)) / 2,
@@ -326,7 +366,12 @@ function draw() {
     u > 0 &&
     u < innerWidth &&
     w >= innerHeight - 65;
-  pin.hidden = !!anim || (!valid && !fallback) || view >= 2;
+  pin.hidden =
+    !!anim ||
+    (!valid && !fallback) ||
+    view >= 2 ||
+    !read.hidden ||
+    !$("#vinyl").hidden;
   if (!pin.hidden) {
     pin.lastElementChild.textContent = near ? "Открыть чек" : "К столу";
     const px = clamp(u, 25, innerWidth - pin.offsetWidth);
@@ -342,7 +387,7 @@ function draw() {
 function frame(t) {
   const dt = clamp((t - lastTime) / 1000, 0, 0.05);
   lastTime = t;
-  if (!modal.open) {
+  if (!modal.open && !reader.open) {
     if (anim) {
       const { from, dest, duration } = anim;
       const f = clamp((t - anim.t) / duration, 0, 1);
@@ -442,7 +487,9 @@ function pick(a, b) {
   const k = room.material[hit.face.materialIndex].defines.K;
   if (k === 21) return show("referee");
   if (k === 20) return show("poster");
-  if (hit.point.distanceTo(disc) < 0.24) return vinyl.toggle();
+  if (k === 9) return inReach(book) ? takeBook() : go(6);
+  if (hit.point.distanceTo(disc) < 0.24)
+    return inReach(disc) ? vinyl.toggle() : go(4);
   if (k === 13) return receipt();
   if (k === 11) return show("landscape");
   if (k === 10) return show("person", Math.floor(hit.uv.x * 4));
@@ -511,8 +558,12 @@ stick.onlostpointercapture = () => {
   stick.lastElementChild.style.transform = "";
 };
 window.addEventListener("keydown", (e) => {
-  if (modal.open || e.altKey || e.ctrlKey || e.metaKey) return;
-  if (e.code === "KeyE" && !e.repeat) receipt();
+  if (modal.open || reader.open || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.code === "KeyE" && !e.repeat) {
+    if (!read.hidden) return takeBook();
+    if (!$("#vinyl").hidden) return vinyl.toggle();
+    receipt();
+  }
   keys.add(e.code);
 });
 window.addEventListener("keyup", (e) => keys.delete(e.code));
@@ -575,7 +626,7 @@ async function start() {
   const loader = new T.TextureLoader();
   const done = () => $("#wait progress").value++;
   const [data, ...textures] = await Promise.all([
-    fetch("room.bin?v=6").then((r) => {
+    fetch("room.bin?v=7").then((r) => {
       if (!r.ok) throw Error("Missing geometry");
       done();
       return r.arrayBuffer();
@@ -589,7 +640,8 @@ async function start() {
     }),
   ]);
   decode(gunzipSync(new Uint8Array(data)), textures);
-  if (url.searchParams.get("view") === "vinyl") view = 4;
+  if (url.searchParams.get("view") === "vinyl") view = 7;
+  if (url.searchParams.get("view") === "book") view = 6;
   if (url.searchParams.get("view") === "referee") view = 5;
   resize();
   window.addEventListener("resize", resize);

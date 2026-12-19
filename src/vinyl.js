@@ -96,7 +96,7 @@ function stop(note = "") {
   current = null;
   clearTimeout(prior?.timeout);
   prior?.audio?.pause();
-  button.textContent = "▶︎ Жить в кайф";
+  button.textContent = "▶︎ Включить песню";
   button.setAttribute("aria-pressed", "false");
   vinyl.playing = false;
   vinyl.onchange();

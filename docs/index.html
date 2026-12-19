@@ -13,7 +13,7 @@
       content="Четыре портрета, две банки и один чек. Загляни в комнату корешей."
     />
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="room.css?v=4" />
+    <link rel="stylesheet" href="room.css?v=7" />
   </head>
   <body>
     <canvas
@@ -98,7 +98,17 @@
       </button>
     </nav>
     <button id="pin" hidden><i></i><span>К столу</span></button>
-    <button id="vinyl" hidden aria-pressed="false">▶︎ Жить в кайф</button>
+    <button id="vinyl" hidden aria-pressed="false">▶︎ Включить песню</button>
+    <button id="read" hidden>Читать</button>
+    <dialog id="reader" aria-label="Альбом корешей">
+      <button class="put-back" aria-label="Вернуть на полку">×</button>
+      <div class="volume"></div>
+      <div class="book-controls">
+        <button class="previous" aria-label="Назад">‹</button>
+        <output aria-live="polite"></output>
+        <button class="next" aria-label="Далее">›</button>
+      </div>
+    </dialog>
     <div id="track" role="status" hidden>
       <span></span>
       <a target="_blank" rel="noopener noreferrer" hidden></a>
@@ -126,8 +136,10 @@
           из окна, чтобы рассмотреть поближе.
         </p>
         <p>
-          Нажмите на пластинку, чтобы послушать фрагмент «Жить в кайф». Ещё одно
-          нажатие остановит его и вернёт прежний звук.
+          Подойдите к полке и нажмите «Читать». Листайте книгу свайпами или
+          стрелками. Рядом с проигрывателем нажмите на пластинку, чтобы
+          послушать фрагмент «Жить в кайф». Ещё одно нажатие остановит его и
+          вернёт прежний звук.
         </p>
         <p>
           Подойдите к столу и нажмите на чек или подсказку. С клавиатуры
@@ -140,6 +152,6 @@
       <div>Комната корешей</div>
       <progress max="13" value="0"></progress>
     </div>
-    <script defer src="room.js?v=6"></script>
+    <script defer src="room.js?v=7"></script>
   </body>
 </html>

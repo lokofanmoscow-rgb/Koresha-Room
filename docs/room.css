@@ -454,3 +454,263 @@ progress {
     font-size: 12px;
   }
 }
+
+/* Photo album */
+#read {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: auto;
+  padding: 0 18px;
+  gap: 9px;
+  color: #342213;
+  background: var(--gold);
+  border: 1px solid #fff3d4;
+  font-weight: 650;
+  box-shadow: 0 3px 16px #21120980;
+}
+#read::before {
+  content: "";
+  position: absolute;
+  top: -11px;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 6px solid transparent;
+  border-bottom-color: var(--gold);
+}
+#reader {
+  touch-action: none;
+  overscroll-behavior: contain;
+}
+#reader::backdrop {
+  background: #100907d6;
+  backdrop-filter: blur(6px);
+}
+#reader[open] {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: clamp(14px, 4dvh, 34px);
+  padding-top: 40px;
+}
+.put-back {
+  position: absolute;
+  top: calc(10px + env(safe-area-inset-top));
+  right: var(--pad);
+  font-size: 30px;
+  z-index: 5;
+}
+.volume {
+  --w: min(87vw, calc((100dvh - 166px) * 0.78), 540px);
+  display: flex;
+  border: 5px solid #711d26;
+  border-radius: 8px;
+  background: #50151c;
+  box-shadow:
+    0 2px 0 #441217,
+    0 6px 0 #e5d3ac,
+    0 9px 0 #631d20,
+    0 24px 50px #000b;
+  perspective: 1800px;
+}
+.volume[data-layout="pair"] {
+  --w: min(46vw, calc((100dvh - 166px) * 0.78), 540px);
+}
+.leaf {
+  container-type: inline-size;
+  width: var(--w);
+  aspect-ratio: 0.78;
+  position: relative;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  color: #593f22;
+  background: linear-gradient(
+    90deg,
+    #cbb58e,
+    #f2e3c4 7%,
+    #fff5df 40%,
+    #f6edd7 97%,
+    #dfc99e
+  );
+  border-radius: 1px 5px 5px 1px;
+  box-shadow: inset 0 0 15px #8f6c3129;
+}
+.leaf::after {
+  content: "";
+  position: absolute;
+  inset: 4%;
+  border: 1px solid #ab78384a;
+  pointer-events: none;
+}
+.volume[data-layout="pair"] .leaf:first-child {
+  background: linear-gradient(
+    90deg,
+    #e1cba5,
+    #fff6e2 4%,
+    #f6ead0 82%,
+    #ebdaba 93%,
+    #b39971
+  );
+  border-radius: 5px 1px 1px 5px;
+}
+.leaf[data-page="0"] {
+  color: #fed590;
+  border-radius: 5px;
+  background:
+    linear-gradient(90deg, #3b0d16, #942d38 3%, #4a0f1c 6%, transparent 9%),
+    repeating-linear-gradient(45deg, #fbd7a40b 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse at 40% 15%, #9f3642, #59131d);
+  text-align: center;
+}
+.leaf[data-page="0"]::after {
+  inset: 5% 5% 5% 10%;
+  border: 4px double #dba465;
+}
+.emboss {
+  margin-left: 5%;
+  width: 80%;
+  font:
+    8cqw Georgia,
+    serif;
+  text-shadow: 0 2px 1px #440c0c;
+}
+.emboss strong {
+  display: block;
+  font:
+    normal 11cqw/1 Georgia,
+    serif;
+  margin: 12% 0;
+}
+.emboss span {
+  font-size: 15cqw;
+}
+.emboss small {
+  font-size: 5cqw;
+}
+.print {
+  position: relative;
+  width: 87%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  box-shadow: 0 1px 5px #41230144;
+  background-image: url(art/album.jpg);
+  background-size: 202% 202%;
+}
+.selfie {
+  background-position: 0.5% 0.5%;
+}
+.toast {
+  background-position: 99.5% 0.5%;
+}
+.kitten {
+  background-position: 99.5% 99.5%;
+}
+.stamp {
+  background: url(art/stamp.jpg) center/cover;
+}
+.logo {
+  background-position: 0.5% 116%;
+  background-repeat: no-repeat;
+  background-color: black;
+}
+.logo span {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 22%;
+  text-align: center;
+  color: #fff;
+  font:
+    bold 6cqw Arial,
+    sans-serif;
+}
+.name {
+  color: #b42025;
+  font:
+    900 15cqw/1 Arial,
+    sans-serif;
+  text-align: center;
+}
+.quantum {
+  color: #000;
+  font:
+    bold 11cqw/1.12 Arial,
+    sans-serif;
+  text-align: center;
+}
+.snow,
+.balloon,
+.hand {
+  background-image: url(art/pub.jpg);
+  background-repeat: no-repeat;
+}
+.snow {
+  aspect-ratio: 1.42;
+  background-size: 101% auto;
+  background-position: center top;
+}
+.balloon {
+  aspect-ratio: 0.79;
+  background-size: 203% auto;
+  background-position: left 88%;
+}
+.tactics {
+  transform: translateY(-4%);
+  margin: 0;
+  width: 90%;
+  text-align: center;
+  font:
+    bold 6.8cqw/1.1 Arial,
+    sans-serif;
+  color: #16100c;
+}
+.hand {
+  width: 66%;
+  aspect-ratio: 0.67;
+  margin: 0 auto 6%;
+  background-size: 203% auto;
+  background-position: right bottom;
+}
+.folio {
+  position: absolute;
+  bottom: 6%;
+  font:
+    5cqw Georgia,
+    serif;
+}
+.playing-card {
+  width: 65%;
+  height: auto;
+  stroke: none;
+  filter: drop-shadow(1px 3px 4px #3917083b);
+}
+.book-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.book-controls button {
+  font:
+    28px Georgia,
+    serif;
+}
+.book-controls button:disabled {
+  opacity: 0.35;
+}
+.book-controls output {
+  min-width: 100px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-height: 480px) {
+  #reader[open] {
+    padding-top: 0;
+    gap: 19px;
+  }
+  .volume,
+  .volume[data-layout="pair"] {
+    --w: min(42vw, calc((100dvh - 94px) * 0.78));
+  }
+}
