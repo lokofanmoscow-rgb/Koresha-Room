@@ -1,6 +1,6 @@
 """Run from the repository root with Blender 4.3 in background mode."""
 
-import bpy, math, random, os
+import bpy, math, random, os, sys
 import numpy as np
 from math import sin, cos, pi, ceil
 from mathutils import Vector
@@ -12,7 +12,9 @@ out.mkdir(exist_ok=True)
 random.seed(43)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
-sc.name = "Комната корешей"
+valera = "--valera" in sys.argv
+sc.name = "Комната Валеры" if valera else "Комната корешей"
+door_x = 1.54 if valera else -1.54
 sc.render.engine = "CYCLES"
 sc.cycles.samples = 24
 sc.render.resolution_x = 1440
@@ -26,7 +28,7 @@ tau = 2 * pi
 # Material layer numbers are shared with viewer.js and bake.cpp
 maps = {
     10: "friends.jpg",
-    11: "landscape.jpg",
+    11: "valera.jpg" if valera else "landscape.jpg",
     12: "can.jpg",
     13: "receipt.jpg",
     14: "mn.png",
@@ -49,7 +51,7 @@ def mat(col, k):
         c = [(v / 255.0) ** 2.2 for v in bytes.fromhex(col)] + [1.0]
         bs.inputs["Base Color"].default_value = c
         m.diffuse_color = c
-        if k in (2, 3):
+        if k in (2, 3, 23):
             bs.inputs["Metallic"].default_value = 0.73
         bs.inputs["Roughness"].default_value = 0.29 if k in (1, 2, 3, 19) else 0.68
         if k in maps:
@@ -183,8 +185,8 @@ oak = "925330"
 dark = "452618"
 ink = "191b1a"
 ivory = "fce9c7"
-teal = "285253"
-trim = "163637"
+teal = "3b536d" if valera else "285253"
+trim = "203446" if valera else "163637"
 white = "ffffff"
 
 
@@ -202,7 +204,21 @@ part = "Стены и карнизы"
 quad("b57344", (0, 0, 0), (6.1, 0, 0), (0, 5.9, 0), 6, 0.044)
 quad("eadcc6", (0, 0, 3.25), (6.1, 0, 0), (0, -5.9, 0), 0, 0.085)
 for j in [-1, 1]:
-    quad(teal, (0, j * 2.95, 1.625), (6.1 * j, 0, 0), (0, 0, 3.25), 0, 0.037)
+    # The two rooms meet at a real opening, including in the low wall panels.
+    spans = (
+        [(-3.05, 3.05)] if j == 1 else [(-3.05, door_x - 0.61), (door_x + 0.61, 3.05)]
+    )
+    for lo, hi in spans:
+        quad(
+            teal,
+            ((lo + hi) / 2, j * 2.95, 1.625),
+            ((hi - lo) * j, 0, 0),
+            (0, 0, 3.25),
+            0,
+            0.037,
+        )
+    if j == -1:
+        quad(teal, (door_x, -2.95, 2.795), (-1.22, 0, 0), (0, 0, 0.91), 0, 0.04)
     for z, h, d, c in [
         (0.41, 0.82, 0.04, trim),
         (0.09, 0.18, 0.09, dark),
@@ -213,22 +229,37 @@ for j in [-1, 1]:
         (3.105, 0.035, 0.075, brass),
         (3.23, 0.04, 0.31, ivory),
     ]:
-        box(c, 0, j * (2.95 - d / 2), z, 6.1, d, h, int(c == oak), 0.085)
+        for lo, hi in spans if z < 2.34 else [(-3.05, 3.05)]:
+            box(
+                c,
+                (lo + hi) / 2,
+                j * (2.95 - d / 2),
+                z,
+                hi - lo,
+                d,
+                h,
+                int(c == oak),
+                0.085,
+            )
         box(c, j * (3.05 - d / 2), 0, z, d, 5.9, h, int(c == oak), 0.085)
     for i in range(-5, 6):
+        if j == -1 and abs(0.54 * i - door_x) < 0.87:
+            continue
         frame(0.54 * i, j * 2.889, 0.49, 0.5, 0.5, 0.022, "36605b", 0)
     for i in range(-5, 6):
         box("335552", j * 2.99, 0.53 * i, 0.5, 0.035, 0.045, 0.58)
-quad("345856", (3.05, 0, 1.625), (0, -5.9, 0), (0, 0, 3.25), 0, 0.07)
+quad(
+    teal if valera else "345856", (3.05, 0, 1.625), (0, -5.9, 0), (0, 0, 3.25), 0, 0.07
+)
 for y, dy, z, dz in [
     (-1.95, 2, 1.625, 3.25),
     (2.525, 0.85, 1.625, 3.25),
     (0.575, 3.05, 0.44, 0.88),
     (0.575, 3.05, 3.065, 0.37),
 ]:
-    quad("446660", (-3.05, y, z), (0, dy, 0), (0, 0, dz), 0, 0.065)
+    quad(teal if valera else "446660", (-3.05, y, z), (0, dy, 0), (0, 0, dz), 0, 0.065)
 part = "Окно • пятый этаж"
-quad(white, (-3.25, 0.575, 1.88), (0, 3.45, 0), (0, 0, 2.38), 11)
+quad(white, (-3.25, 0.575, 1.75 if valera else 1.88), (0, 3.45, 0), (0, 0, 2.38), 11)
 for y in [-0.95, 2.1, -0.28, 1.66]:
     box(ivory, -3.05, y, 1.88, 0.21, 0.08, 2.09, 0, 0.06)
     box("b89b72", -2.94, y, 1.88, 0.026, 0.021, 2.05)
@@ -256,12 +287,12 @@ for j in [-1, 1]:
         ],
         axis=2,
     )
-    grid("a96a36", p[:, ::-j], 5)
+    grid("ad6942" if valera else "a96a36", p[:, ::-j], 5)
     for i in range(7):
         y = 0.575 + j * (1.9 - i * 0.113)
         ring(brass, -2.76, y, 2.99, 0.039, 0.006, 2, 16, True)
 part = "Галерея"
-for i, x in enumerate([-1.74, -0.58, 0.58, 1.74]):
+for i, x in enumerate([-1.19] if valera else [-1.74, -0.58, 0.58, 1.74]):
     z = 1.69
     box(dark, x, 2.904, z, 0.731, 0.08, 1.52, 1, 0.047)
     frame(x, 2.852, z, 0.73, 1.52, 0.045, oak, 1)
@@ -280,6 +311,11 @@ for i, x in enumerate([-1.74, -0.58, 0.58, 1.74]):
         0.031,
         (i * 0.25 + 0.0009, 0, 0.2482, 1),
     )
+    if valera:
+        rod(gold, (x, 2.95, 2.58), (x, 2.62, 2.58), 0.018, 2)
+        rod(gold, (x - 0.26, 2.62, 2.58), (x + 0.26, 2.62, 2.58), 0.043, 2)
+        box("ffd799", x, 2.61, 2.54, 0.48, 0.03, 0.01, 4)
+        continue
     if i < 3:
         rod(gold, (x - 0.37, 2.85, 2.89), (x + 0.37, 2.85, 2.89), 0.011, 2)
         for j in [-1, 1]:
@@ -540,7 +576,8 @@ def plant(x, y, z, s):
 
 
 plant(-2.282, 2.248, 0.012, 1.13)
-plant(-2.344, -2.262, 0.012, 1.42)
+if not valera:
+    plant(-2.344, -2.262, 0.012, 1.42)
 part = "Портрет судьи"
 # The left bay on the east wall, viewed from the room. Screen right is -Y.
 cy, cz = 0.69, 2.05
@@ -683,13 +720,49 @@ for side in [-1, 1]:
             9,
             m=8,
         )
+part = "Наличники"
+for side in [-1, 1]:
+    box(dark, door_x + side * 0.669, -2.881, 1.228, 0.12, 0.138, 2.456, 1)
+    box(oak, door_x + side * 0.666, -2.792, 1.228, 0.085, 0.043, 2.456, 1)
+    bar(door_x + side * 0.641, -2.766, 1.228, 0.008, 0.01, 2.456)
+    for z in [0.26, 1.13, 2.1]:
+        if side == (1 if valera else -1):
+            cyl(brass, door_x + side * 0.607, -2.88, z, 0.02, 0.15, 2)
+box(dark, door_x, -2.884, 2.406, 1.475, 0.132, 0.132, 1)
+box(oak, door_x, -2.794, 2.415, 1.519, 0.063, 0.078, 1)
+bar(door_x, -2.763, 2.375, 1.46, 0.01, 0.012)
 part = "Дверь"
-box(dark, -1.54, -2.89, 1.19, 1.31, 0.119, 2.38, 1)
-for z in [0.62, 1.72]:
-    box("704026", -1.54, -2.817, z, 1.06, 0.048, 0.952, 1)
-    frame(-1.54, -2.782, z, 1.02, 0.92, 0.047, oak, 1)
-bar(-1.087, -2.747, 1.11, 0.073, 0.042, 0.26)
-rod(gold, (-1.09, -2.687, 1.15), (-1.264, -2.687, 1.15), 0.018, 2)
+# Both sides are modelled. Layers 22 and 23 rotate around the same hinge.
+box(dark, door_x, -2.95, 1.17, 1.224, 0.076, 2.34, 22, 0.046)
+handle = door_x + (-0.466 if valera else 0.466)
+for j in [-1, 1]:
+    for z in [0.61, 1.73]:
+        box("74432b", door_x, -2.95 + j * 0.046, z, 1.052, 0.024, 0.944, 22, 0.04)
+        frame(door_x, -2.95 + j * 0.062, z, 1.046, 0.939, 0.043, oak, 22)
+        frame(door_x, -2.95 + j * 0.065, z, 0.958, 0.849, 0.012, brass, 23)
+        frame(door_x, -2.95 + j * 0.061, z, 0.89, 0.782, 0.018, dark, 22)
+    box(brass, handle, -2.95 + j * 0.063, 1.11, 0.082, 0.044, 0.264, 23, 0.018)
+    rod(
+        gold,
+        (handle, -2.95 + j * 0.079, 1.15),
+        (handle, -2.95 + j * 0.155, 1.15),
+        0.026,
+        23,
+    )
+    rod(
+        gold,
+        (handle, -2.95 + j * 0.155, 1.15),
+        (handle + (0.186 if valera else -0.186), -2.95 + j * 0.155, 1.15),
+        0.022,
+        23,
+    )
+    rod(
+        ink,
+        (handle, -2.95 + j * 0.083, 1.043),
+        (handle, -2.95 + j * 0.087, 1.043),
+        0.011,
+        22,
+    )
 part = "Проигрыватель"
 for x in [0.2, 2.24]:
     for y in [-2.7, -2.262]:
@@ -748,6 +821,29 @@ for i in range(8):
     soft("ffe1a0", x, y - 0.52, 3.032, 0.178, 0.178, 0.198, 4, 0.93, m=20)
     if i % 2 == 0:
         rod(gold, (0, -0.52, 3.17), (x, y - 0.52, 2.913), 0.006, 2)
+if valera:
+    shared = {
+        "Стены и карнизы",
+        "Окно • пятый этаж",
+        "Галерея",
+        "Ковёр",
+        "Люстра",
+        "Торшер",
+        "Фикус",
+        "Наличники",
+        "Дверь",
+    }
+    groups = {key: items for key, items in groups.items() if key[0] in shared}
+    # Collection uses the same modelling helpers and export pipeline.
+    sys.path.insert(0, str(R / "src"))
+    from collection import build
+
+    def select_part(name):
+        global part
+        part = name
+
+    build(box, grid, select_part)
+
 # Build editable Blender objects and pass identical mesh data to the offline light baker.
 verts = []
 faces = []
@@ -772,6 +868,8 @@ for (label, c, k), items in sorted(groups.items(), key=lambda item: item[0][2]):
     if k == 8:
         ob.visible_shadow = False
     sc.collection.objects.link(ob)
+    if valera and label == "Дверь":
+        continue  # The browser shares one moving door between the two spaces.
     a = np.empty((len(p), 12), dtype="f")
     a[:, :3] = p
     a[:, 3:6] = n
@@ -807,8 +905,10 @@ def light(name, pt, color, watts, size, target=None):
 light("Дневной свет", (-2.68, 0.54, 2.18), (1, 0.88, 0.72), 392, 2.3, (0, 1, 0.8))
 light("Мягкий свет", (0.25, -1, 3), (1, 0.77, 0.57), 172, 3, (0, 0, 0.4))
 light("Торшер", (2.25, 2.14, 1.43), (1, 0.53, 0.22), 36, 0.31)
-for x in [-1.74, -0.58, 0.58, 1.74]:
+for x in [-1.19] if valera else [-1.74, -0.58, 0.58, 1.74]:
     light("Галерея", (x, 2.51, 2.94), (1, 0.78, 0.51), 12, 0.44, (x, 2.91, 1.79))
+if valera:
+    light("Витрина", (0.55, 1.46, 2.6), (1, 0.94, 0.86), 65, 1.95, (0.55, 2.7, 1.38))
 cam = bpy.data.objects.new("Вход", bpy.data.cameras.new("Камера"))
 cam.location = (0.51, -2.46, 1.40)
 cam.data.lens = 18
@@ -821,4 +921,4 @@ for area in bpy.context.screen.areas:
     if area.type == "VIEW_3D":
         area.spaces.active.region_3d.view_perspective = "CAMERA"
 bpy.ops.file.pack_all()
-bpy.ops.wm.save_as_mainfile(filepath=str(out / "Комната корешей.blend"), compress=True)
+bpy.ops.wm.save_as_mainfile(filepath=str(out / (sc.name + ".blend")), compress=True)

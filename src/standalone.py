@@ -7,15 +7,20 @@ docs = Path("docs")
 build = Path("build")
 build.mkdir(exist_ok=True)
 assets = {}
-for path in [docs / "room.bin", *(docs / "art").glob("*")]:
+for path in [docs / "room.bin", docs / "valera.bin", *(docs / "art").glob("*")]:
     mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
     assets[str(path.relative_to(docs))] = (
         "data:" + mime + ";base64," + base64.b64encode(path.read_bytes()).decode()
     )
 source = Path("src/viewer.js").read_text()
-for expression in ['"art/" + type + ".jpg"', '"art/" + name', '"room.bin?v=7"']:
+for expression in [
+    '"art/" + type + ".jpg"',
+    '"art/" + name',
+    '"room.bin?v=11"',
+    '"valera.bin?v=11"',
+]:
     assert expression in source
-    key = '"room.bin"' if expression.startswith('"room.bin') else expression
+    key = expression.replace("?v=11", "")
     source = source.replace(expression, f"files[{key}]")
 js = subprocess.check_output(
     ["../node_modules/.bin/esbuild", "--bundle", "--target=es2020", "--minify"],
@@ -27,7 +32,7 @@ html = (
     (docs / "index.html")
     .read_text()
     .replace(
-        '<link rel="stylesheet" href="room.css?v=10" />', "<style>" + css + "</style>"
+        '<link rel="stylesheet" href="room.css?v=11" />', "<style>" + css + "</style>"
     )
 )
 code = (
@@ -37,7 +42,7 @@ code = (
     + js
 )
 html = html.replace(
-    '<script defer src="room.js?v=10"></script>', "<script>" + code + "</script>"
+    '<script defer src="room.js?v=11"></script>', "<script>" + code + "</script>"
 )
 (build / "Koresha-Room.html").write_text(
     html + "<!--" + (docs / "credits.txt").read_text() + "-->"

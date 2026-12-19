@@ -13,7 +13,7 @@
       content="Четыре портрета, две банки и один чек. Загляни в комнату корешей."
     />
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="room.css?v=10" />
+    <link rel="stylesheet" href="room.css?v=11" />
   </head>
   <body>
     <canvas
@@ -27,7 +27,7 @@
           <path
             d="M3 38V18a15 15 0 0 1 30 0v20H3ZM1 39h34M3 18h30M18 3v35M18 18 7 8M18 18 29 8M8 38V23h5v15M23 38V23h5v15"
           /></svg
-        >Комната корешей
+        ><span>Комната корешей</span>
       </h1>
       <div class="tools">
         <button
@@ -97,6 +97,7 @@
         Винил
       </button>
     </nav>
+    <button id="portal" hidden><i></i><span>Комната Валеры</span></button>
     <button id="pin" hidden><i></i><span>К столу</span></button>
     <button id="vinyl" hidden aria-pressed="false">▶︎ Включить песню</button>
     <button id="read" hidden>Читать</button>
@@ -133,8 +134,13 @@
           используйте джойстик, стрелки или WASD.
         </p>
         <p>
-          Кнопки внизу перенесут к предметам. Нажмите на портрет, афишу или вид
-          из окна, чтобы рассмотреть поближе.
+          Подойдите к двери и нажмите на надпись у ручки, чтобы перейти в другую
+          комнату. В комнате Валеры нажмите на секцию стеллажа для приближения.
+          Ещё одно нажатие на стеллаж вернёт общий вид.
+        </p>
+        <p>
+          В общей комнате кнопки внизу перенесут к предметам. Нажмите на
+          портрет, афишу или вид из окна, чтобы рассмотреть поближе.
         </p>
         <p>
           Подойдите к полке и нажмите «Читать». Листайте книгу свайпами или
@@ -151,8 +157,8 @@
     </dialog>
     <div id="wait">
       <div>Комната корешей</div>
-      <progress max="14" value="0"></progress>
+      <progress max="16" value="0"></progress>
     </div>
-    <script defer src="room.js?v=10"></script>
+    <script defer src="room.js?v=11"></script>
   </body>
 </html>

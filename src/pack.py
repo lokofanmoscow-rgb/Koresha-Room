@@ -1,4 +1,4 @@
-import numpy as np, gzip, struct
+import numpy as np, gzip, struct, sys
 
 with open("build/mesh.bin", "rb") as f:
     nv, nq = np.fromfile(f, "<u4", 2)
@@ -13,7 +13,9 @@ def diff(a):
     return x.tobytes()
 
 
-with gzip.open("docs/room.bin", "wb", 6) as f:
+with gzip.open(
+    "docs/valera.bin" if "--valera" in sys.argv else "docs/room.bin", "wb", 6
+) as f:
     f.write(struct.pack("<II", nv, nq))
     f.write(diff(np.rint(v[:, :3] * 9000).astype("<i2")))
     f.write(diff(np.rint(v[:, 3:6] * 127).astype("i1")))

@@ -1,3 +1,4 @@
 build/
 *.blend*
 node_modules/
+__pycache__/

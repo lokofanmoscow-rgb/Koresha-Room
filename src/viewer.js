@@ -16,6 +16,7 @@ const scene = new T.Scene(),
 camera.up.set(0, 0, 1);
 let renderer,
   room,
+  valeraRoom,
   anim,
   near = false,
   view = 0,
@@ -35,13 +36,21 @@ const maps = [
   "wood.jpg",
   "poster.jpg",
   "referee.jpg",
+  "valera.jpg",
 ];
 const vertexShader = `
  attribute vec3 tint, light;
  varying vec3 P,N,C,L;
  varying vec2 U;
  void main(){
-  P=position;N=normal;C=tint;L=light;U=uv;
+  P=(modelMatrix * vec4(position,1.)).xyz;
+  N=mat3(modelMatrix)*normal;
+  C=tint;
+  L=light*(255./128.);
+  U=uv;
+  #if K==22
+    U=vec2(position.x+position.y,position.z);
+  #endif
   gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
  }`;
 const fragmentShader = `
@@ -54,14 +63,17 @@ const fragmentShader = `
   vec3 col=C;
   float speck=hash(floor(gl_FragCoord.xy))-.5;
   float grain=.027;
-  #if K >= 10
+  #if K >= 10 && K <= 21
     col=texture2D(pic,U).rgb;
   #endif
   #if K==11
     gl_FragColor=vec4(col*1.04+vec3(.025,.018,.009),1.);return;
   #endif
-  #if K==1 || K==6
+  #if K==1 || K==6 || K==22 || K==25
    vec2 st=abs(n.z)>.66?P.xy:vec2(P.x+P.y,P.z);
+   #if K==22
+    st=U;
+   #endif
    #if K==6
     st=mat2(.866,-.5,.5,.866)*st;
     float row=floor(st.y*5.5);
@@ -73,7 +85,11 @@ const fragmentShader = `
     col*=.54+.46*smoothstep(.0,.85,edge);
     st=vec2(pl.x,pl.y/6.+hash(floor(pl)));
    #endif
-   col*=texture2D(wood,st).rgb/vec3(.615,.35,.177);
+   #if K==25
+    col*=.88+.12*texture2D(wood,st*2.).rgb/vec3(.615,.35,.177);
+   #else
+    col*=texture2D(wood,st).rgb/vec3(.615,.35,.177);
+   #endif
   #endif
   #if K==5 || K==18
     grain=.051;
@@ -86,10 +102,16 @@ const fragmentShader = `
   float windowGlow=smoothstep(.58,.98,-r.x)*smoothstep(-.17,.44,r.z);
   float fres=pow(1.-abs(dot(n,v)),3.);
   vec3 highlight=vec3(0.);
-  #if K==2 || K==3
+  #if K==2 || K==3 || K==23
    float skyline=.46+.52*smoothstep(-.2,.17,r.z)+.4*pow(1.-abs(r.z),7.);
    light*=skyline+.19;
    highlight=vec3(.46,.395,.27)*(windowGlow+.29*fres+.32*pow(max(0.,dot(r,normalize(vec3(.4,.1,.8)))),24.));
+  #endif
+  #if K==24
+   vec3 key=normalize(vec3(.35,.68,.66));
+   float spec=pow(max(0.,dot(r,key)),26.)+.55*pow(max(0.,dot(r,normalize(vec3(.85,.12,.43)))),16.);
+   highlight=(.33*spec+.10*fres)*light;
+   grain=.012;
   #endif
   #if K==12
    highlight=vec3(.15)*pow(max(0.,dot(r.xy,normalize(vec2(-.82,-.6)))),12.);
@@ -104,6 +126,15 @@ const fragmentShader = `
   rgb=mix(rgb,1.-.15*exp(-max(rgb-.85,0.)/.15),step(.85,rgb));
   gl_FragColor=vec4(rgb,1.);
  }`;
+const hinge = new T.Group();
+hinge.position.set(-2.15, -2.95, 0);
+scene.add(hinge);
+const handle = new T.Vector3(-1.16, -2.795, 1.15);
+const portal = $("#portal");
+let inValera = false,
+  crossing = null,
+  focusBay = 0,
+  focusLevel = 0;
 function decode(bytes, textures) {
   let cursor = 0;
   function read(type, n) {
@@ -115,23 +146,26 @@ function decode(bytes, textures) {
   }
   const [nv, nq] = read(Uint32Array, 2);
   const geometry = new T.BufferGeometry();
-  function attribute(name, type, stride, scale, delta = false) {
-    const data = new Float32Array(stride * nv);
+  // Only positions need expansion. Leave normals, UVs, colors and baked
+  // lighting as normalized integers in both CPU and GPU memory.
+  function attribute(name, type, stride, delta = false) {
+    const packed = name !== "position";
+    const data = packed ? new type(stride * nv) : new Float32Array(stride * nv);
     for (let c = 0; c < stride; c++) {
       const a = read(type, nv);
       for (let i = 0; i < nv; i++) {
         if (delta && i) a[i] += a[i - 1];
-        data[i * stride + c] = a[i] / scale;
+        data[i * stride + c] = packed ? a[i] : a[i] / 9000;
       }
     }
-    geometry.setAttribute(name, new T.BufferAttribute(data, stride));
+    geometry.setAttribute(name, new T.BufferAttribute(data, stride, packed));
   }
-  attribute("position", Int16Array, 3, 9000, true);
-  attribute("normal", Int8Array, 3, 127, true);
-  attribute("uv", Uint16Array, 2, 65535, true);
-  attribute("tint", Uint8Array, 3, 255);
+  attribute("position", Int16Array, 3, true);
+  attribute("normal", Int8Array, 3, true);
+  attribute("uv", Uint16Array, 2, true);
+  attribute("tint", Uint8Array, 3);
   const layer = read(Uint8Array, nv);
-  attribute("light", Uint8Array, 3, 128);
+  attribute("light", Uint8Array, 3);
   const a = read(Int32Array, nq),
     stride = read(Uint16Array, nq),
     index = new Uint32Array(6 * nq);
@@ -151,7 +185,7 @@ function decode(bytes, textures) {
           defines: { K: k },
           side: T.DoubleSide,
           uniforms: {
-            pic: { value: textures[k - 10] || null },
+            pic: { value: k <= 21 ? textures[k - 10] || null : null },
             wood: { value: textures[9] },
           },
         }),
@@ -162,17 +196,38 @@ function decode(bytes, textures) {
     index.set([j, j + 1, m + 1, j, m + 1, m], i * 6);
   }
   geometry.setIndex(new T.BufferAttribute(index, 1));
-  room = new T.Mesh(geometry, materials);
-  scene.add(room);
+  // Separate only the moving groups, sharing the underlying GPU buffers.
+  const door = new T.BufferGeometry();
+  for (const [name, attr] of Object.entries(geometry.attributes))
+    door.setAttribute(name, attr);
+  door.setIndex(geometry.index);
+  geometry.groups = geometry.groups.filter(
+    ({ start, count, materialIndex: i }) => {
+      const k = materials[i].defines.K;
+      if (k !== 22 && k !== 23) return true;
+      door.addGroup(start, count, i);
+      return false;
+    },
+  );
+  if (door.groups.length) {
+    const leaf = new T.Mesh(door, materials);
+    leaf.position.copy(hinge.position).negate();
+    hinge.add(leaf);
+  }
+  const mesh = new T.Mesh(geometry, materials);
+  scene.add(mesh);
+  return mesh;
 }
 const position = () => [x, y, z, yaw, pitch, fov];
 function setPose(a) {
   [x, y, z, yaw, pitch, fov] = a;
   dirty = true;
 }
-function go(i, instant = false) {
+function pose(i) {
   const ratio = innerWidth / innerHeight;
   const thin = ratio < 0.86;
+  // 0–4 are menu views. Views 8–12 face the entrance, collection,
+  // selected shelf, return door and main room after the return trip.
   const poses = [
     thin
       ? [0.06, -2.61, 1.35, -0.015, -0.029, clamp(39.4 / ratio, 70, 94)]
@@ -208,8 +263,33 @@ function go(i, instant = false) {
     ],
     [1.39, -1.36, 1.45, PI / 2, 0, thin ? 82 : 62],
     [1.01, 0.41, 1.65, PI, -0.07, thin ? clamp(46 / ratio, 76, 110) : 50],
+    [-1.54, -1.57, 1.49, PI, -0.18, thin ? 88 : 67],
+    thin
+      ? [
+          -0.55,
+          -4.7,
+          1.48,
+          PI - 0.166,
+          -0.055,
+          clamp((360 / PI) * Math.atan(0.49 / ratio), 78, 109),
+        ]
+      : [-1.89, -4.41, 1.52, PI - 0.54, -0.055, clamp(107 / ratio, 56, 83)],
+    [
+      -0.55 - focusBay,
+      -7.46,
+      focusLevel + 0.152,
+      PI,
+      -0.184,
+      clamp((360 / PI) * Math.atan(max(0.57, 0.735 / ratio)), 59, 127),
+    ],
+    [-1.54, -4.33, 1.49, 0, -0.18, thin ? 88 : 67],
+    [-1.51, -1.47, 1.48, 0.52, -0.08, thin ? 89 : 68],
   ];
-  const dest = poses[i];
+  return poses[i];
+}
+function go(i, instant = false) {
+  if (crossing) return;
+  const dest = pose(i);
   view = i;
   nav.forEach((b, j) => b.setAttribute("aria-current", i === j));
   if (instant) {
@@ -224,6 +304,102 @@ function go(i, instant = false) {
     t: performance.now(),
     duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : 880,
   };
+}
+function switchRoom(valera) {
+  inValera = valera;
+  room.visible = !valera;
+  valeraRoom.visible = valera;
+  document.body.classList.toggle("valera", valera);
+  $("nav").hidden = valera;
+  const title = valera ? "Комната Валеры" : "Комната корешей";
+  $("h1 span").textContent = title;
+  canvas.setAttribute("aria-label", title + ". Потяните, чтобы осмотреться.");
+  handle.y = valera ? -3.105 : -2.795;
+}
+function positionPortal() {
+  const p = target.copy(handle).project(camera);
+  const sx = ((1 + p.x) * innerWidth) / 2,
+    sy = ((1 - p.y) * innerHeight) / 2;
+  portal.hidden =
+    !!crossing ||
+    !inReach(handle) ||
+    p.z <= 0 ||
+    p.z >= 1 ||
+    sx < 0 ||
+    sx > innerWidth ||
+    sy < 60 ||
+    sy > innerHeight;
+  if (portal.hidden) return;
+  portal.lastElementChild.textContent = inValera
+    ? "Комната корешей"
+    : "Комната Валеры";
+  const left = clamp(
+    sx - portal.offsetWidth / 2,
+    8,
+    innerWidth - portal.offsetWidth - 8,
+  );
+  const top = clamp(sy - 68, 66, innerHeight - (inValera ? 78 : 134));
+  portal.style.transform = `translate(${left}px,${top}px)`;
+  portal.style.setProperty("--hx", sx - left + "px");
+  portal.style.setProperty("--hy", sy - top + "px");
+}
+function useDoor() {
+  if (crossing) return;
+  if (!inReach(handle)) return go(inValera ? 11 : 8);
+  keys.clear();
+  touchX = touchY = 0;
+  drag = null;
+  manual();
+  crossing = {
+    start: performance.now(),
+    from: position(),
+    entering: !inValera,
+    duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 2250,
+  };
+  room.visible = valeraRoom.visible = true;
+  $("nav").hidden = true;
+  document.body.classList.add("crossing");
+}
+portal.onclick = useDoor;
+function interpolate(from, to, t) {
+  const f = t * t * (3 - 2 * t);
+  return to.map((v, i) => {
+    const d = v - from[i];
+    return from[i] + f * (i === 3 ? Math.atan2(sin(d), cos(d)) : d);
+  });
+}
+function traverse(now) {
+  const { start, duration, from, entering } = crossing;
+  const t = duration ? clamp((now - start) / duration, 0, 1) : 1;
+  const approach = pose(entering ? 8 : 11);
+  const dest = entering ? 9 : 12;
+  const through = [
+    -1.54,
+    entering ? -3.65 : -2.25,
+    1.49,
+    entering ? PI : 0,
+    -0.06,
+    approach[5],
+  ];
+  if (t < 0.18) setPose(interpolate(from, approach, t / 0.18));
+  else if (t < 0.68)
+    setPose(interpolate(approach, through, clamp((t - 0.33) / 0.35, 0, 1)));
+  else setPose(interpolate(through, pose(dest), (t - 0.68) / 0.32));
+  const swing = clamp(
+    min(
+      (t - 0.18) / (entering ? 0.26 : 0.19),
+      (1 - t) / (entering ? 0.2 : 0.24),
+    ),
+    0,
+    1,
+  );
+  hinge.rotation.z = -1.63 * swing * swing * (3 - 2 * swing);
+  if (t === 1) {
+    crossing = null;
+    document.body.classList.remove("crossing");
+    switchRoom(entering);
+    go(dest, true);
+  }
 }
 function manual() {
   anim = null;
@@ -259,10 +435,17 @@ function walk(dt) {
   if (!right && !front) return;
   manual();
   const speed = (dt * 1.65) / max(1, hypot(right, front));
+  if (inValera) {
+    x = clamp(x + speed * (right * cos(yaw) + front * sin(yaw)), -2.61, 2.5);
+    const back = x < -1.84 || x > 1.82 ? -7.76 : x < 0.61 ? -7.79 : -8.37;
+    y = clamp(y + speed * (front * cos(yaw) - right * sin(yaw)), back, -3.55);
+    z += (1.46 - z) * dt * 4;
+    return;
+  }
   x = clamp(x + speed * (right * cos(yaw) + front * sin(yaw)), -2.5, 2.32);
   y = clamp(
     y + speed * (front * cos(yaw) - right * sin(yaw)),
-    x < 0.68 ? -2.59 : -2.06,
+    x < -0.76 ? -2.35 : x < 0.68 ? -2.59 : -2.06,
     1.68,
   );
   const dist = hypot(x, y + 0.48);
@@ -346,6 +529,13 @@ function draw() {
   camera.fov = fov;
   camera.updateProjectionMatrix();
   renderer.render(scene, camera);
+  dirty = false;
+  positionPortal();
+  if (inValera || crossing || !portal.hidden) {
+    read.hidden = pin.hidden = $("#vinyl").hidden = true;
+    near = false;
+    return;
+  }
   positionVinyl();
   positionBook();
   near = hypot(x - 0.182, y + 0.834) < 1.17;
@@ -382,13 +572,13 @@ function draw() {
       (min(w, innerHeight - 114) - pin.offsetHeight / 2) +
       "px)";
   }
-  dirty = false;
 }
 function frame(t) {
   const dt = clamp((t - lastTime) / 1000, 0, 0.05);
   lastTime = t;
   if (!modal.open && !reader.open) {
-    if (anim) {
+    if (crossing) traverse(t);
+    else if (anim) {
       const { from, dest, duration } = anim;
       const f = clamp((t - anim.t) / duration, 0, 1);
       setPose(
@@ -396,7 +586,7 @@ function frame(t) {
       );
       if (f === 1) anim = null;
     }
-    walk(dt);
+    if (!crossing) walk(dt);
     if (dirty) draw();
   }
   requestAnimationFrame(frame);
@@ -417,6 +607,7 @@ function show(type, id) {
     img.alt = {
       receipt: "Чек из паба Моллис",
       landscape: "Вид из окна",
+      valera: "Вид из окна Валеры",
       poster: "Афиша Макса Коржа в Стамбуле",
       referee: "Портрет футбольного судьи",
     }[type];
@@ -478,13 +669,35 @@ $("#full").onclick = () =>
     : document.documentElement.requestFullscreen();
 const ray = new T.Raycaster();
 function pick(a, b) {
+  if (crossing) return;
   ray.setFromCamera(
     { x: (2 * a) / innerWidth - 1, y: 1 - (2 * b) / innerHeight },
     camera,
   );
-  const hit = ray.intersectObject(room, false)[0];
+  const hit = ray.intersectObjects(
+    [inValera ? valeraRoom : room, hinge],
+    true,
+  )[0];
   if (!hit) return;
-  const k = room.material[hit.face.materialIndex].defines.K;
+  const k = hit.object.material[hit.face.materialIndex].defines.K;
+  if (k === 22 || k === 23) return useDoor();
+  if (inValera) {
+    if (k === 11) return show("valera");
+    if (k === 10) return show("person", 0);
+    if (
+      k === 24 ||
+      k === 25 ||
+      (k === 4 && hit.point.y < -8 && Math.abs(hit.point.x + 0.55) < 0.91)
+    ) {
+      if (view === 10) return go(9);
+      focusBay = hit.point.x < -0.55 ? 0.435 : -0.435;
+      focusLevel = [0.41, 1.077, 1.777, 2.37][
+        clamp(Math.floor((hit.point.z - 0.11) / 0.7), 0, 3)
+      ];
+      return go(10);
+    }
+    return;
+  }
   if (k === 21) return show("referee");
   if (k === 20) return show("poster");
   if (k === 9) return inReach(book) ? takeBook() : go(6);
@@ -498,7 +711,7 @@ function pick(a, b) {
 let drag = null,
   tapped = false;
 canvas.onpointerdown = (e) => {
-  if (drag || !room) return;
+  if (drag || !room || crossing) return;
   canvas.setPointerCapture(e.pointerId);
   drag = {
     id: e.pointerId,
@@ -533,6 +746,7 @@ canvas.onclick = (e) => {
 };
 canvas.onpointercancel = () => (drag = null);
 canvas.onwheel = (e) => {
+  if (crossing) return;
   manual();
   fov = clamp(fov + e.deltaY * 0.03, 31, 96);
 };
@@ -558,8 +772,18 @@ stick.onlostpointercapture = () => {
   stick.lastElementChild.style.transform = "";
 };
 window.addEventListener("keydown", (e) => {
-  if (modal.open || reader.open || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (
+    crossing ||
+    modal.open ||
+    reader.open ||
+    e.altKey ||
+    e.ctrlKey ||
+    e.metaKey
+  )
+    return;
   if (e.code === "KeyE" && !e.repeat) {
+    if (!portal.hidden) return useDoor();
+    if (inValera) return;
     if (!read.hidden) return takeBook();
     if (!$("#vinyl").hidden) return vinyl.toggle();
     receipt();
@@ -621,17 +845,21 @@ $("#sound").onclick = async () => {
   }
   $("#sound").setAttribute("aria-pressed", !!timer);
 };
+async function geometryBytes(path) {
+  const response = await fetch(path);
+  if (!response.ok) throw Error("Missing geometry");
+  const buffer = await response.arrayBuffer();
+  $("#wait progress").value++;
+  return new Uint8Array(buffer);
+}
 async function start() {
   renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false });
   const loader = new T.TextureLoader();
   const done = () => $("#wait progress").value++;
-  const [, data, ...textures] = await Promise.all([
+  const [, data, extra, ...textures] = await Promise.all([
     prepareBook((name) => "art/" + name).then(done),
-    fetch("room.bin?v=7").then((r) => {
-      if (!r.ok) throw Error("Missing geometry");
-      done();
-      return r.arrayBuffer();
-    }),
+    geometryBytes("room.bin?v=11"),
+    geometryBytes("valera.bin?v=11"),
     ...maps.map(async (name) => {
       const t = await loader.loadAsync("art/" + name);
       if (name === "wood.jpg") t.wrapS = t.wrapT = T.RepeatWrapping;
@@ -640,7 +868,17 @@ async function start() {
       return t;
     }),
   ]);
-  decode(gunzipSync(new Uint8Array(data)), textures);
+  room = decode(gunzipSync(data), textures);
+  const local = textures.slice();
+  local[1] = textures[maps.indexOf("valera.jpg")];
+  valeraRoom = decode(gunzipSync(extra), local);
+  // Mirror the floor plan around the shared doorway without mirroring the art.
+  valeraRoom.rotation.z = PI;
+  valeraRoom.position.y = -5.9;
+  const requested = url.searchParams.get("view");
+  switchRoom(requested === "valera");
+  if (requested === "door") view = 8;
+  if (inValera) view = 9;
   if (url.searchParams.get("view") === "vinyl") view = 7;
   if (url.searchParams.get("view") === "book") view = 6;
   if (url.searchParams.get("view") === "referee") view = 5;

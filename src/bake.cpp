@@ -97,6 +97,15 @@ Vec lighting(Vertex v) {
               .99 / (.7 + dz * .47);
     light = light + Vec{1, .715, .405} * (ao * f);
   }
+  if (k == 24 || k == 25) {
+    // Broad soft light from the front and recessed strips under each shelf.
+    float inside = clamp((2.9f - p.y) * 1.5f, 0.f, 1.f);
+    float fill = .27f + .73f * ao;
+    Vec key = Vec{-.34f, -.82f, .52f}.unit();
+    float diffuse = max(0.f, n.dot(key));
+    float level = (.50f + .62f * diffuse) * (.65f + .35f * inside);
+    light = light * .38f + Vec{1.f, .973f, .92f} * (fill * level);
+  }
   if (k == 10 || k == 20 || k == 21 || (k >= 14 && k <= 17))
     light = light * .43 + Vec{.68, .64, .59};
   if (k == 12 || k == 13)
