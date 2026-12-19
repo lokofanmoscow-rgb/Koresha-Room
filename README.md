@@ -10,7 +10,11 @@
 
 У Дамира нажмите на шкаф издалека, чтобы подойти к нему. Вблизи откройте дверцу касанием ручки, кнопкой «Открыть шкаф» или клавишей E. На трёх полках по десять банок Krombacher. Над открытым шкафом появляется кнопка «Закрыть шкаф». На [столе](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=damir-table&v=15) стоят тарелка с [эчпочмаком](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=echpochmak&v=15) и пакет McDonald’s со стикером «7 заказ». Нажмите на любой из них, чтобы рассмотреть его поближе. Повторное нажатие вернёт общий вид. Напротив шкафа висят [«Рубин» и «Спартак»](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=damir-clubs&v=15), напротив окна — [постер «Арсенала»](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=damir-posters&v=15). Все три постера и [вид из окна](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=damir-window&v=15) открываются по нажатию. Вернуться к Валере можно через ту же дверь, через которую вошли.
 
-[Дверь справа от шкафа](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=slava-door&v=16) ведёт в [комнату Славы](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=slava&v=16). Здесь можно рассмотреть [буузы](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=buuzy&v=16) и [гренки с чесночным соусом](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=croutons&v=17) по отдельности. Повторное нажатие покажет [обе тарелки](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=slava-table&v=16). По нажатию открываются портрет, [постеры](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=slava-posters&v=19) и [вид на двор у «Титана»](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=slava-window&v=19). Рядом с [проигрывателем](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=slava-vinyl&v=16) нажмите на пластинку, чтобы включить или остановить гимн Бурятии. Запись загружается с сайта при первом нажатии и входит в автономный HTML. Для возвращения к Дамиру используйте [дверь рядом с колонками](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=slava-return&v=16). Дверь справа от портрета пока закрыта.
+[Дверь справа от шкафа](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=slava-door&v=16) ведёт в [комнату Славы](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=slava&v=16). Здесь можно рассмотреть [буузы](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=buuzy&v=16) и [гренки с чесночным соусом](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=croutons&v=17) по отдельности. Повторное нажатие покажет [обе тарелки](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=slava-table&v=16). По нажатию открываются портрет, [постеры](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=slava-posters&v=19) и [вид на двор у «Титана»](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=slava-window&v=19). Рядом с [проигрывателем](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=slava-vinyl&v=16) нажмите на пластинку, чтобы включить или остановить гимн Бурятии. Запись загружается с сайта при первом нажатии и входит в автономный HTML. Для возвращения к Дамиру используйте [дверь рядом с колонками](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=slava-return&v=16).
+
+[Дверь справа от портрета Славы](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=sergey-door&v=20) ведёт в [комнату Сергея](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=sergey&v=20). Это последняя комната. Вернуться можно через ту же дверь. На [столе](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=sergey-table&v=20) нажмите на зелёное яблоко, бутылку Paulaner Weissbier Dunkel или банку Guinness Draught Stout для крупного плана. Также можно открыть [портрет](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=sergey-portrait&v=20), [постеры](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=sergey-posters&v=20) и [ночной вид на стадион](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=sergey-window&v=20).
+
+Нажмите на [компьютер](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=sergey-pc&v=20) издалека, чтобы подойти к нему. Рядом с монитором нажмите «Сесть» или клавишу E. На экране за семь секунд заполнится шкала, появится «СИГНАЛ ПОЛУЧЕН» и пойдут титры. Реплика задана в сценарии, сцена работает автономно. После титров управление вернётся автоматически. Клавиша Esc завершает сцену досрочно.
 
 На [книжной полке](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=book&v=10) найдите бордовую книгу «ЛЕТОПИСЬ КОРЕШЕЙ» с золотым ромбом. Вблизи нажмите «Читать» или на корешок. Листайте альбом свайпами, касаниями страниц или стрелками. Слева от первой страницы виден форзац. Дальше идут пять разворотов того же размера. На телефоне удерживайте страницу, чтобы рассмотреть её крупнее. Ещё одно перелистывание после страницы 11 возвращает книгу на полку. Чтобы закрыть её раньше, нажмите × или Escape.
 
@@ -41,7 +45,7 @@ OMP_NUM_THREADS=4 build/bake
 python3 src/pack.py
 ```
 
-Первая сборка создаёт `build/Комната корешей.blend` и `docs/room.bin`. Для комнаты Валеры после неё выполните следующие команды. У всех четырёх комнат общие промежуточные файлы в `build/`, поэтому собирайте комнаты последовательно.
+Первая сборка создаёт `build/Комната корешей.blend` и `docs/room.bin`. Для комнаты Валеры после неё выполните следующие команды. У всех пяти комнат общие промежуточные файлы в `build/`, поэтому собирайте комнаты последовательно.
 
 ```sh
 blender -b -t 4 --python-exit-code 1 -P src/room.py -- --valera
@@ -65,6 +69,14 @@ python3 src/pack.py --damir
 blender -b -t 4 --python-exit-code 1 -P src/room.py -- --slava
 OMP_NUM_THREADS=4 build/bake
 python3 src/pack.py --slava
+```
+
+Последняя сборка создаёт `build/Комната Сергея.blend` и `docs/sergey.bin`. В `src/sergey.py` описаны предметы на столе, компьютер и кресло. В `src/terminal.js` находятся текст и таймеры сцены на мониторе.
+
+```sh
+blender -b -t 4 --python-exit-code 1 -P src/room.py -- --sergey
+OMP_NUM_THREADS=4 build/bake
+python3 src/pack.py --sergey
 ```
 
 Каталог `build/` исключён из Git. Веб-геометрия и файл Blender создаются одним скриптом. Правки геометрии для обеих версий вносите в `src/room.py`. Параметры стартовых ракурсов находятся в функции `pose` в `src/viewer.js`. Для повторной генерации узора ковра и текстуры дерева доступны `npm run rug` и `python3 src/wood.py` (нужен Pillow).

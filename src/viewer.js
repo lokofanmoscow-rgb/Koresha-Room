@@ -1,3 +1,8 @@
+import {
+  createMonitor,
+  scanTime,
+  duration as signalDuration,
+} from "./terminal.js";
 import * as T from "three";
 import { gunzipSync } from "fflate";
 import { vinyl } from "./vinyl.js";
@@ -27,8 +32,9 @@ const galleries = [
   ["city", "zenit", "naruto"],
   ["rubin", "spartak", "rice"],
   ["zenit", "titan", "naruto-event"],
+  ["loko", "noize"],
 ];
-const viewsOutside = ["landscape", "valera", "damir", "titan-yard"];
+const viewsOutside = ["landscape", "valera", "damir", "titan-yard", "stadium"];
 const maps = [
   "friends.jpg",
   "landscape.jpg",
@@ -46,6 +52,8 @@ const maps = [
   "damir.jpg",
   "bag.png",
   "titan-yard.jpg",
+  "stadium.jpg",
+  "brews.jpg",
   ...new Set(galleries.flat().map((name) => name + ".jpg")),
 ];
 const vertexShader = `
@@ -68,7 +76,7 @@ const fragmentShader = `
  varying vec2 U;
  uniform sampler2D pic,wood;
  float hash(vec2 p){return fract(sin(dot(mod(p,100.),vec2(12.9898,78.233)))*43758.545);}
- #if K==33 || K==41 || K==42
+ #if K==33 || K==41 || K==42 || K==47
  float noise2(vec2 xy){
    vec2 i=floor(xy),f=fract(xy);
    f=f*f*(3.-2.*f);
@@ -81,13 +89,16 @@ const fragmentShader = `
   vec3 col=C;
   float speck=hash(floor(gl_FragCoord.xy))-.5;
   float grain=.027;
-  #if (K >= 10 && K <= 21) || (K >= 28 && K <= 30) || K==39
+  #if (K >= 10 && K <= 21) || (K >= 28 && K <= 30) || K==39 || K==44 || K==45
     col=texture2D(pic,U).rgb;
   #endif
   #if K==39
     // Fine paper fibres, fixed to the printed panels.
     vec2 paper=U*vec2(2048.,1120.);
     col*=.97+.045*hash(floor(paper))+.015*hash(floor(paper*vec2(.16,.76)));
+  #endif
+  #if K==48
+    gl_FragColor=vec4(texture2D(pic,U).rgb,1.);return;
   #endif
   #if K==11
     gl_FragColor=vec4(col*1.04+vec3(.025,.018,.009),1.);return;
@@ -189,6 +200,38 @@ const fragmentShader = `
    highlight=vec3(1.,.94,.83)*(.13*fres+.18*smoothstep(.72,.99,r.x)+.20*pow(max(0.,r.z),36.));
    grain=.007;
   #endif
+  #if K==44 || K==45 || K==46
+   // Reflections of the two long edges of the window and of the lamp.
+   float strip=pow(max(0.,dot(r.xy,vec2(.932,.362))),43.);
+   float rim=pow(max(0.,dot(r.xy,vec2(-.82,.572))),80.);
+   float top=pow(max(r.z,0.),22.);
+   float shine=strip+.57*rim+.25*top;
+   grain=.012;
+   #if K==46
+    col+=vec3(.18,.044,.002)*fres;
+    highlight=vec3(.32,.44,.53)*shine+vec3(.13,.12,.1)*fres+.075*windowGlow;
+    float glint=max(0.,dot(r.xy/max(length(r.xy),.0001),vec2(.8,.6)));
+    highlight+=vec3(.17,.21,.23)*pow(glint,125.)*(1.-smoothstep(.30,.87,abs(r.z)));
+   #elif K==45
+    highlight=vec3(.16,.18,.21)*shine+.125*fres+.12*top;
+    col*=.91+.14*abs(r.x);
+   #else
+    highlight=vec3(.14,.11,.08)*shine+.052*fres;
+   #endif
+  #endif
+  #if K==47
+   vec2 st=U*vec2(2.,1.);
+   vec2 cell=st*54.,id=floor(cell);
+   vec2 offset=.18+.64*vec2(hash(id),hash(id+17.1));
+   float dots=(1.-smoothstep(.049,.15,length(fract(cell)-offset)))*smoothstep(.43,.64,hash(id+31.7));
+   float variation=noise2(st*18.)+.3*noise2(st*vec2(73.,8.));
+   col=mix(vec3(.32,.58,.046),vec3(.79,.88,.18),.76*variation);
+   col*=.91+.055*noise2(st*150.);
+   col=mix(col,vec3(.93,.88,.49),.65*dots);
+   float spark=pow(max(0.,dot(r,normalize(vec3(.52,.46,.86)))),27.);
+   highlight=vec3(1.,.98,.83)*(.35*spark+.11*fres+.097*windowGlow)*(.83+.3*dots);
+   grain=.02;
+  #endif
   #if K==12
    highlight=vec3(.15)*pow(max(0.,dot(r.xy,normalize(vec2(-.82,-.6)))),12.);
   #endif
@@ -203,8 +246,17 @@ const fragmentShader = `
   gl_FragColor=vec4(rgb,1.);
  }`;
 const rooms = [];
-const titles = ["Комната корешей", "Комната Валеры", "Комната Дамира", "Комната Славы"];
+const titles = [
+  "Комната корешей",
+  "Комната Валеры",
+  "Комната Дамира",
+  "Комната Славы",
+  "Комната Сергея",
+];
 const portal = $("#portal");
+const monitor = createMonitor();
+const screenCenter = new T.Vector3(0.28, -21.039, 1.203);
+let seated = null;
 // Each connecting door is rendered once, from either side. Its pivot uses
 // the local coordinates from the Blender scene that owns the door mesh.
 const doors = [
@@ -234,6 +286,15 @@ const doors = [
     direction: 1,
     approach: [25, 27],
     arrive: [26, 28],
+  },
+  {
+    x: -2.21,
+    y: -20.65,
+    handleX: -2.58,
+    local: [1.6, 2.95],
+    direction: 1,
+    approach: [35, 37],
+    arrive: [36, 38],
   },
 ];
 const cabinet = {
@@ -299,13 +360,19 @@ function decode(bytes, textures, index) {
           uniforms: {
             pic: {
               value:
-                k === 39
-                  ? textures[maps.indexOf("bag.png")]
-                  : k >= 28 && k <= 30
-                    ? textures[maps.indexOf(galleries[index][k - 28] + ".jpg")]
-                    : k <= 21
-                      ? textures[k - 10] || null
-                      : null,
+                k === 48
+                  ? monitor.texture
+                  : k === 44 || k === 45
+                    ? textures[maps.indexOf("brews.jpg")]
+                    : k === 39
+                      ? textures[maps.indexOf("bag.png")]
+                      : k >= 28 && k <= 30
+                        ? textures[
+                            maps.indexOf(galleries[index][k - 28] + ".jpg")
+                          ]
+                        : k <= 21
+                          ? textures[k - 10] || null
+                          : null,
             },
             wood: { value: textures[9] },
           },
@@ -430,7 +497,14 @@ function pose(i) {
     [-1.6, -10.768, 1.46, 2.174, -0.126, fit(0.52, 0.483)],
     [-0.88, -11.71, 1.27, 2.089, -0.282, fit(0.39, 0.319)],
     // Both club posters on the entrance wall, including narrow phones.
-    [0.33, -10.89, 1.78, 0, -0.032, clamp((360 / PI) * Math.atan(0.89 / ratio), 62, 135)],
+    [
+      0.33,
+      -10.89,
+      1.78,
+      0,
+      -0.032,
+      clamp((360 / PI) * Math.atan(0.89 / ratio), 62, 135),
+    ],
     // 25–28: travel between Damir and Slava in both directions.
     [-2.18, -13.43, 1.43, PI, -0.188, thin ? 86 : 67],
     thin
@@ -441,15 +515,54 @@ function pose(i) {
     // Slava's table, record player, prints, window, and individual dishes.
     [0, -17.14, 1.41, PI, -0.787, fit(0.48, 0.62)],
     [0.26, -16.31, 1.42, 0, -0.393, fit(0.69, 0.94)],
-    [-0.55, -17.70, 1.79, -PI / 2, -0.012, clamp((360 / PI) * Math.atan(0.89 / ratio), 48, 132)],
+    [
+      -0.55,
+      -17.7,
+      1.79,
+      -PI / 2,
+      -0.012,
+      clamp((360 / PI) * Math.atan(0.89 / ratio), 48, 132),
+    ],
     [1.08, -18.275, 1.73, PI / 2, 0.055, fit(0.56, 0.81)],
     [0.235, -17.345, 1.234, PI, -0.81, fit(0.5, 0.427)],
     [-0.235, -17.345, 1.25, PI, -0.764, fit(0.5, 0.415)],
+    // 35–38: last door, arrival, return door and arrival back in Slava’s room.
+    [-2.18, -19.33, 1.43, PI, -0.188, thin ? 86 : 67],
+    thin
+      ? [-1.12, -21.99, 1.47, PI - 0.52, -0.168, fit(0.82, 0.55)]
+      : [-1.33, -21.9, 1.47, PI - 0.54, -0.137, fit(0.6, 1.04)],
+    [-2.18, -21.97, 1.43, 0, -0.188, thin ? 86 : 67],
+    [-1.86, -19.41, 1.49, 0.62, -0.155, fit(0.59, 0.514)],
+    // 39–43: still life, posters, window, workstation and seated view.
+    [0, -22.94, 1.186, PI, -0.27, fit(0.41, 0.414)],
+    [
+      -0.96,
+      -23.6,
+      1.79,
+      -PI / 2,
+      -0.016,
+      clamp((360 / PI) * Math.atan(max(0.46, 0.79 / ratio)), 44, 136),
+    ],
+    [1.08, -24.175, 1.73, PI / 2, 0.055, fit(0.56, 0.81)],
+    [0.28, -22.35, 1.47, 0, -0.26, fit(0.62, 0.85)],
+    [
+      0.28,
+      -21.79,
+      1.203,
+      0,
+      0,
+      clamp((360 / PI) * Math.atan(max(0.345, 0.565 / ratio)), 30, 144),
+    ],
+    // 44–46: apple, Paulaner and Guinness. 47: Sergey's portrait.
+    [-0.006, -23.18, 1.048, PI, -0.56, fit(0.38, 0.343)],
+    [-0.175, -23.15, 1.075, PI, -0.12, fit(0.51, 0.26)],
+    [0.168, -23.26, 0.993, PI, -0.155, fit(0.455, 0.29)],
+    [0, -25.23, 1.66, PI, 0.03, fit(0.85, 0.438)],
   ];
   return poses[i];
 }
 function go(i, instant = false) {
-  if (crossing) return;
+  if (crossing || seated) return;
   const dest = pose(i);
   view = i;
   nav.forEach((b, j) => b.setAttribute("aria-current", i === j));
@@ -480,6 +593,7 @@ function switchRoom(index) {
   document.body.classList.toggle("valera", index === 1);
   document.body.classList.toggle("damir", index === 2);
   document.body.classList.toggle("slava", index === 3);
+  document.body.classList.toggle("sergey", index === 4);
   vinyl.select(index === 3 ? "buryatia.mp3" : null);
   $("nav").hidden = index !== 0;
   $("h1 span").textContent = titles[index];
@@ -501,9 +615,13 @@ function nearCabinet() {
 function positionPortal() {
   nearby = null;
   portal.hidden = true;
-  if (crossing || anim) return;
+  if (crossing || seated || anim) return;
   let handle, caption;
-  if (nearCabinet() && !cabinet.tween) {
+  if (active === 4 && inReach(screenCenter)) {
+    nearby = monitor;
+    handle = screenCenter;
+    caption = "Сесть";
+  } else if (nearCabinet() && !cabinet.tween) {
     nearby = cabinet;
     handle = cabinet.open ? target.set(-0.62, -14.12, 1.565) : cabinet.handle;
     caption = cabinet.open ? "Закрыть шкаф" : "Открыть шкаф";
@@ -563,7 +681,8 @@ function updateCabinet(t) {
   dirty = true;
 }
 function useDoor(door) {
-  if (crossing || !door) return;
+  if (crossing || seated || !door) return;
+  if (door === monitor) return sit();
   if (door === cabinet) return toggleCabinet();
   const entering = door === doors[active];
   const approach = door.approach[entering ? 0 : 1];
@@ -645,6 +764,9 @@ function resize() {
   );
   renderer.setSize(innerWidth, innerHeight, false);
   if (view >= 0) go(view, true);
+  if (seated && seated.fromView >= 0) seated.from = pose(seated.fromView);
+  if (seated && seated.signal !== null && seated.stand === null)
+    setPose(pose(43));
   dirty = true;
 }
 const keys = new Set();
@@ -663,6 +785,7 @@ function walk(dt) {
   manual();
   const speed = (dt * 1.65) / max(1, hypot(right, front));
   if (active) {
+    const oldX = x;
     x = clamp(x + speed * (right * cos(yaw) + front * sin(yaw)), -2.61, 2.5);
     const origin = -active * 5.9;
     let back = x > 1.82 ? -1.86 : x < -1.68 || x > 0.61 ? -2.47 : -1.89;
@@ -679,6 +802,19 @@ function walk(dt) {
       origin + back,
       origin + (x > 1.82 ? 1.74 : player ? 1.97 : 2.35),
     );
+    if (active === 4) {
+      // Slide alongside the desk and chair instead of walking through them.
+      for (const [halfWidth, front] of [
+        [1.21, -21.77],
+        [0.44, -22.32],
+      ]) {
+        if (Math.abs(x - 0.28) < halfWidth && y > front) {
+          if (Math.abs(oldX - 0.28) >= halfWidth)
+            x = 0.28 + Math.sign(oldX - 0.28) * halfWidth;
+          else y = front;
+        }
+      }
+    }
     const dist = hypot(x, y - tableY());
     if (dist < 0.94) {
       x *= 0.94 / max(dist, 0.0001);
@@ -775,6 +911,17 @@ function draw() {
   camera.fov = fov;
   camera.updateProjectionMatrix();
   renderer.render(scene, camera);
+  if (seated && seated.signal !== null && seated.stand === null) {
+    // At the seat the monitor faces the camera squarely. Composite the very
+    // same canvas over its projected corners, leaving the room GPU-idle.
+    const corner = target.copy(screenCenter);
+    corner.x -= 0.405;
+    corner.z += 0.455625 / 2;
+    corner.project(camera);
+    monitor.panel.style.width = -corner.x * innerWidth + "px";
+    monitor.panel.style.height = corner.y * innerHeight + "px";
+    if (!monitor.panel.isConnected) document.body.append(monitor.panel);
+  }
   dirty = false;
   positionPortal();
   if (active === 3 && !crossing && portal.hidden) {
@@ -824,12 +971,82 @@ function draw() {
       "px)";
   }
 }
+function sit() {
+  if (active !== 4 || seated || crossing) return;
+  if (!inReach(screenCenter)) return go(42);
+  keys.clear();
+  touchX = touchY = 0;
+  stick.lastElementChild.style.transform = "";
+  drag = null;
+  tapped = false;
+  const fromView = view;
+  manual();
+  document.body.classList.add("seated");
+  portal.hidden = true;
+  seated = {
+    fromView,
+    from: position(),
+    start: performance.now(),
+    move: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 780,
+    signal: null,
+    last: -100,
+    stand: null,
+  };
+}
+function stand(t) {
+  monitor.panel.remove();
+  monitor.draw();
+  seated.stand = t;
+  seated.exitFrom = position();
+  canvas.setAttribute(
+    "aria-label",
+    titles[active] + ". Потяните, чтобы осмотреться.",
+  );
+}
+function computerFrame(t) {
+  const s = seated;
+  if (s.stand !== null) {
+    const f = s.move ? clamp((t - s.stand) / s.move, 0, 1) : 1;
+    setPose(interpolate(s.exitFrom, s.from, f));
+    if (f === 1) {
+      view = s.fromView;
+      seated = null;
+      document.body.classList.remove("seated");
+    }
+    return;
+  }
+  if (t - s.start < s.move) {
+    const f = clamp((t - s.start) / s.move, 0, 1);
+    const next = interpolate(s.from, pose(43), f);
+    // Keep eyes above the chair back until the seat is reached.
+    next[2] = max(next[2], 1.22 + 0.12 * Math.sin(PI * f) - 0.017 * f);
+    setPose(next);
+    return;
+  }
+  if (s.signal === null) {
+    setPose(pose(43));
+    s.signal = t;
+  }
+  const elapsed = t - s.signal;
+  if (elapsed >= signalDuration) return stand(t);
+  // Keep the 100% frame visible even when the previous frame took longer
+  // than the hold at the end of the scan.
+  if (s.last < scanTime && elapsed >= scanTime) s.signal = t - scanTime;
+  const time = t - s.signal;
+  if (time - s.last < 1000 / 60 - 1 && time !== scanTime && !dirty) return;
+  s.last = time;
+  monitor.draw(time);
+  const description = monitor.description(time);
+  if (canvas.getAttribute("aria-label") !== description)
+    canvas.setAttribute("aria-label", description);
+}
 function frame(t) {
   const dt = clamp((t - lastTime) / 1000, 0, 0.05);
   lastTime = t;
   if (!modal.open && !reader.open) {
     if (cabinet.tween) updateCabinet(t);
-    if (crossing) traverse(t);
+    if (seated) computerFrame(t);
+    else if (crossing) traverse(t);
     else if (anim) {
       const { from, dest, duration } = anim;
       const f = clamp((t - anim.t) / duration, 0, 1);
@@ -846,7 +1063,7 @@ function frame(t) {
       setPose(next);
       if (f === 1) anim = null;
     }
-    if (!crossing) walk(dt);
+    if (!crossing && !seated) walk(dt);
     if (dirty) draw();
   }
   requestAnimationFrame(frame);
@@ -868,6 +1085,9 @@ function show(type, id) {
       receipt: "Чек из паба Моллис",
       landscape: "Вид из окна",
       valera: "Вид из окна Валеры",
+      stadium: "Вид из окна Сергея • РЖД Арена",
+      loko: "Локомотив Москва",
+      noize: "Noize MC • Светлая полоса",
       damir: "Вид из окна Дамира",
       "titan-yard": "Вид из окна Славы • Двор у Титана",
       "naruto-event": "Наруто • Афиша по мотивам 全忍集結 4",
@@ -953,7 +1173,7 @@ function pointsAtMiniatures(a, b) {
   return active === 1 && ray.ray.intersectsBox(miniatures);
 }
 function pick(a, b) {
-  if (crossing || pointsAtMiniatures(a, b)) return;
+  if (seated || crossing || pointsAtMiniatures(a, b)) return;
   const hit = ray.intersectObjects(
     scene.children.filter((m) => m.visible),
     true,
@@ -966,13 +1186,43 @@ function pick(a, b) {
     if (k >= 28 && k <= 30) return show(galleries[active][k - 28]);
     if (k === 11) return show(viewsOutside[active]);
     if (k === 10) return show("person", active - 1);
+    if (active === 4) {
+      const p = hit.point;
+      if (
+        k === 48 ||
+        (p.y > -22.27 && p.x > -0.82 && p.x < 1.37 && p.z > 0.05 && p.z < 1.55)
+      )
+        return sit();
+      if (k === 19) return go(view === 39 ? 36 : 39);
+      if (
+        p.z > 0.802 &&
+        p.z < 1.25 &&
+        Math.abs(p.x) < 0.28 &&
+        Math.abs(p.y - tableY()) < 0.24
+      ) {
+        const close = p.x < -0.099 ? 45 : p.x > 0.099 ? 46 : 44;
+        return go(view === close ? 39 : close);
+      }
+      return;
+    }
     if (active === 3) {
-      if (hit.point.distanceTo(anthemDisc) < 0.24 ||
-          (hit.point.y > -15.42 && Math.abs(hit.point.x - 0.3) < 0.91 && hit.point.z > 0.12 && hit.point.z < 1.12))
+      if (
+        hit.point.distanceTo(anthemDisc) < 0.24 ||
+        (hit.point.y > -15.42 &&
+          Math.abs(hit.point.x - 0.3) < 0.91 &&
+          hit.point.z > 0.12 &&
+          hit.point.z < 1.12)
+      )
         return inReach(anthemDisc) ? vinyl.toggle() : go(30);
       if (k === 19) return go(view === 29 ? 26 : 29);
-      if (k === 34 || k === 41 || k === 42 || k === 43 ||
-          (k === 2 && hit.point.distanceTo(new T.Vector3(-0.235,-17.735,.84)) < .2)) {
+      if (
+        k === 34 ||
+        k === 41 ||
+        k === 42 ||
+        k === 43 ||
+        (k === 2 &&
+          hit.point.distanceTo(new T.Vector3(-0.235, -17.735, 0.84)) < 0.2)
+      ) {
         const dish = hit.point.x > 0 ? 33 : 34;
         return go(view === dish ? 29 : dish);
       }
@@ -1018,7 +1268,7 @@ function pick(a, b) {
 let drag = null,
   tapped = false;
 canvas.onpointerdown = (e) => {
-  if (drag || !room || crossing) return;
+  if (seated || drag || !room || crossing) return;
   canvas.setPointerCapture(e.pointerId);
   drag = {
     id: e.pointerId,
@@ -1053,13 +1303,17 @@ canvas.onclick = (e) => {
 };
 canvas.onpointercancel = () => (drag = null);
 canvas.onwheel = (e) => {
-  if (crossing || (e.deltaY < 0 && pointsAtMiniatures(e.clientX, e.clientY)))
+  if (
+    seated ||
+    crossing ||
+    (e.deltaY < 0 && pointsAtMiniatures(e.clientX, e.clientY))
+  )
     return;
   manual();
   fov = clamp(fov + e.deltaY * 0.03, 31, 96);
 };
 function joystick(e) {
-  if (!stick.hasPointerCapture(e.pointerId)) return;
+  if (seated || !stick.hasPointerCapture(e.pointerId)) return;
   const r = stick.getBoundingClientRect(),
     R = r.width / 2;
   const a = e.clientX - r.left - R,
@@ -1071,6 +1325,7 @@ function joystick(e) {
     "translate(" + touchX * R * 0.55 + "px," + touchY * R * 0.55 + "px)";
 }
 stick.onpointerdown = (e) => {
+  if (seated) return;
   stick.setPointerCapture(e.pointerId);
   joystick(e);
 };
@@ -1080,6 +1335,10 @@ stick.onlostpointercapture = () => {
   stick.lastElementChild.style.transform = "";
 };
 window.addEventListener("keydown", (e) => {
+  if (seated) {
+    if (e.code === "Escape" && seated.stand === null) stand(performance.now());
+    return;
+  }
   if (
     crossing ||
     modal.open ||
@@ -1167,12 +1426,13 @@ async function start() {
   renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false });
   const loader = new T.TextureLoader();
   const done = () => $("#wait progress").value++;
-  const [, data, extra, third, fourth, ...textures] = await Promise.all([
+  const [, data, extra, third, fourth, fifth, ...textures] = await Promise.all([
     prepareBook((name) => "art/" + name).then(done),
     geometryBytes("room.bin?v=13"),
     geometryBytes("valera.bin?v=13"),
     geometryBytes("damir.bin?v=16"),
-    geometryBytes("slava.bin?v=19"),
+    geometryBytes("slava.bin?v=20"),
+    geometryBytes("sergey.bin?v=20"),
     ...maps.map(async (name) => {
       const t = await loader.loadAsync("art/" + name);
       if (name === "wood.jpg") t.wrapS = t.wrapT = T.RepeatWrapping;
@@ -1181,7 +1441,7 @@ async function start() {
       return t;
     }),
   ]);
-  [data, extra, third, fourth].forEach((bytes, index) => {
+  [data, extra, third, fourth, fifth].forEach((bytes, index) => {
     const local = textures.slice();
     local[1] = textures[maps.indexOf(viewsOutside[index] + ".jpg")];
     rooms.push(decode(gunzipSync(bytes), local, index));
@@ -1211,6 +1471,17 @@ async function start() {
     "slava-window": [3, 32],
     buuzy: [3, 33],
     croutons: [3, 34],
+    "sergey-door": [3, 35],
+    sergey: [4, 36],
+    "sergey-return": [4, 37],
+    "sergey-table": [4, 39],
+    "sergey-posters": [4, 40],
+    "sergey-window": [4, 41],
+    "sergey-pc": [4, 42],
+    apple: [4, 44],
+    paulaner: [4, 45],
+    guinness: [4, 46],
+    "sergey-portrait": [4, 47],
   };
   const requested = url.searchParams.get("view");
   const [index, initial] = Object.hasOwn(routes, requested)

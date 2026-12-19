@@ -15,9 +15,12 @@ sc = bpy.context.scene
 valera = "--valera" in sys.argv
 damir = "--damir" in sys.argv
 slava = "--slava" in sys.argv
-private = valera or damir or slava
+sergey = "--sergey" in sys.argv
+private = valera or damir or slava or sergey
 sc.name = (
-    "Комната Славы"
+    "Комната Сергея"
+    if sergey
+    else "Комната Славы"
     if slava
     else "Комната Дамира"
     if damir
@@ -25,11 +28,11 @@ sc.name = (
     if valera
     else "Комната корешей"
 )
-door_x = 2.21 if damir or slava else 1.54 if valera else -1.54
-next_door = 2.21 if private else None
+door_x = 2.21 if damir or slava or sergey else 1.54 if valera else -1.54
+next_door = 2.21 if private and not sergey else None
 portraits = (
     [0]
-    if slava
+    if slava or sergey
     else [-0.78]
     if damir
     else [-1.19]
@@ -49,7 +52,9 @@ tau = 2 * pi
 # Material layer numbers are shared with viewer.js and bake.cpp
 maps = {
     10: "friends.jpg",
-    11: "titan-yard.jpg"
+    11: "stadium.jpg"
+    if sergey
+    else "titan-yard.jpg"
     if slava
     else "damir.jpg"
     if damir
@@ -66,10 +71,12 @@ maps = {
     19: "wood.jpg",
     20: "poster.jpg",
     21: "referee.jpg",
-    28: "zenit.jpg" if slava else "rubin.jpg" if damir else "city.jpg",
-    29: "titan.jpg" if slava else "spartak.jpg" if damir else "zenit.jpg",
+    28: "loko.jpg" if sergey else "zenit.jpg" if slava else "rubin.jpg" if damir else "city.jpg",
+    29: "noize.jpg" if sergey else "titan.jpg" if slava else "spartak.jpg" if damir else "zenit.jpg",
     30: "naruto-event.jpg" if slava else "rice.jpg" if damir else "naruto.jpg",
     39: "bag.png",
+    44: "brews.jpg",
+    45: "brews.jpg",
 }
 
 
@@ -87,6 +94,11 @@ def mat(col, k):
         bs.inputs["Roughness"].default_value = 0.29 if k in (1, 2, 3, 19) else 0.68
         if 31 <= k <= 35:
             bs.inputs["Roughness"].default_value = 0.41 if k == 31 else 0.32
+        if k in (44, 45, 46, 47):
+            bs.inputs["Roughness"].default_value = {44: .37, 45: .23, 46: .13, 47: .31}[k]
+            bs.inputs["Coat Weight"].default_value = .58 if k == 46 else .22
+            if k == 45:
+                bs.inputs["Metallic"].default_value = .42
         if k == 40:
             bs.inputs["Roughness"].default_value = 0.24
             bs.inputs["Coat Weight"].default_value = 0.22
@@ -121,7 +133,7 @@ def mat(col, k):
             if k == 11:
                 m.node_tree.links.new(t.outputs[0], bs.inputs["Emission Color"])
                 bs.inputs["Emission Strength"].default_value = 0.85
-        if k == 4:
+        if k in (4, 48):
             bs.inputs["Emission Color"].default_value = c
             bs.inputs["Emission Strength"].default_value = 2
         materials[key] = m
@@ -321,8 +333,10 @@ for y, dy, z, dz in [
 part = "Окно • пятый этаж"
 quad(
     white,
-    (-3.165, 0.575, 2.165) if slava else (-3.25, 0.575, 1.82 if damir else 1.75 if valera else 1.88),
-    (0, 3.45, 0),
+    (-3.165, 0.575, 2.165)
+    if slava
+    else (-3.25, 0.575, 1.86 if sergey else 1.82 if damir else 1.75 if valera else 1.88),
+    (0, 4.76 if sergey else 3.45, 0),
     (0, 0, 2.56 if slava else 2.38),
     11,
 )
@@ -362,7 +376,7 @@ for j in [-1, 1]:
         y = 0.575 + j * (1.9 - i * 0.113)
         ring(brass, -2.76, y, 2.99, 0.039, 0.006, 2, 16, True)
 part = "Галерея"
-for i, x in enumerate(portraits, start=2 if slava else int(damir)):
+for i, x in enumerate(portraits, start=3 if sergey else 2 if slava else int(damir)):
     z = 1.69
     box(dark, x, 2.904, z, 0.731, 0.08, 1.52, 1, 0.047)
     frame(x, 2.852, z, 0.73, 1.52, 0.045, oak, 1)
@@ -921,7 +935,12 @@ if private:
         global part
         part = name
 
-    if slava:
+    if sergey:
+        from sergey import build_still_life, build_computer
+
+        build_still_life(select_part, grid, rod, ring, cyl, soft, ty)
+        build_computer(select_part, box, quad, cyl, rod, ring, soft)
+    elif slava:
         from slava import build_table, build_balloon
 
         build_table(select_part, grid, ty)
@@ -941,20 +960,18 @@ if private:
 
     # The north door of one room is shared with the next room's south entrance.
     for (name, c, k), patches in list(groups.items()):
-        if name not in ("Наличники", "Дверь"):
+        if next_door is None or name not in ("Наличники", "Дверь"):
             continue
-        key = (
-            "Дверь • следующая комната",
-            c,
-            {22: 1, 23: 2}.get(k, k) if slava else k,
-        )
+        key = ("Дверь • следующая комната", c, k)
         for p, n, uv, f in patches:
             pts = p * (-1, -1, 1) + (door_x + next_door, 0, 0)
             groups.setdefault(key, []).append((pts, n * (-1, -1, 1), uv, f))
 
     entry_posters = "Постеры • Рубин и Спартак"
     posters = (
-        [(28, 1.40, 1.10, 1.10), (29, 0, 0.93, 1.315), (30, -1.315, 0.93, 1.315)]
+        [(28, 0.77, 1.21, 1.21), (29, -0.77, 1.21, 1.21)]
+        if sergey
+        else [(28, 1.40, 1.10, 1.10), (29, 0, 0.93, 1.315), (30, -1.315, 0.93, 1.315)]
         if slava
         else [
             (28, 0.49, 1.26, 0.916),
@@ -970,7 +987,9 @@ if private:
     )
     for k, y, w, h in posters:
         part = "Постеры • Манчестер Сити, Зенит, Наруто"
-        if slava:
+        if sergey:
+            part = "Постеры • Локомотив и Noize MC"
+        elif slava:
             part = "Постеры • Зенит, Атака титанов и Наруто"
         elif damir:
             part = "Постер • Деклан Райс" if k == 30 else entry_posters
@@ -1081,7 +1100,11 @@ def light(name, pt, color, watts, size, target=None):
         data.shadow_soft_size = size
 
 
-light("Дневной свет", (-2.68, 0.54, 2.18), (1, 0.88, 0.72), 392, 2.3, (0, 1, 0.8))
+if sergey:
+    light("Свет стадиона", (-2.68, .54, 2.18), (.32, .62, 1), 82, 2.3, (0, 1, .8))
+    light("Монитор", (-.28, -2.52, 1.2), (.15, 1, .82), 5, .47, (-.28, -1.9, .8))
+else:
+    light("Дневной свет", (-2.68, 0.54, 2.18), (1, 0.88, 0.72), 392, 2.3, (0, 1, 0.8))
 light("Мягкий свет", (0.25, -1, 3), (1, 0.77, 0.57), 172, 3, (0, 0, 0.4))
 light(
     "Торшер",

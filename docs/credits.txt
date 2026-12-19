@@ -82,3 +82,13 @@ https://github.com/keen903/Anime-Website/blob/main/IMG/Series/Final%20pt1.jpeg
 Афиша по мотивам «全忍集結 4» (29 января 2017). Иллюстрация Naruto
 © Masashi Kishimoto / Shueisha. Оформление и компоновка адаптированы для комнаты.
 https://github.com/shreyaa26/Get-started-with-Naruto/blob/main/images/Naruto_characters.webp
+
+Комната Сергея
+
+Вид на «РЖД Арену» и обложка альбома Noize MC «Светлая полоса»
+воссозданы по присланным изображениям. Эмблема ФК «Локомотив» Москва
+и оформление этикеток адаптированы для комнаты по образцам.
+Эмблема Paulaner, векторная версия Marsupilami
+https://github.com/KilakOriginal/punschabend/blob/HEAD/web/img/supporters/Paulaner.svg
+Арфа и надпись Guinness
+https://github.com/vagari/svg_queries/blob/HEAD/Guinness.svg

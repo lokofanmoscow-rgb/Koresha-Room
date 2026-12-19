@@ -6,7 +6,7 @@
 #include <fstream>
 #include <vector>
 using namespace std;
-static bool hasDisplay, hasCabinet, hasBalloon;
+static bool hasDisplay, hasCabinet, hasBalloon, hasComputer;
 struct Vec {
   float x, y, z;
   Vec operator+(Vec b) const { return {x + b.x, y + b.y, z + b.z}; }
@@ -77,6 +77,10 @@ Vec lighting(Vertex v) {
   ao = min(1.f, ao / S);
   day *= 2.f / S;
   sun *= 2.f / S;
+  if (hasComputer) {
+    day *= .23f;
+    sun = 0.f;
+  }
   float up = n.z * .16f + .84f;
   float proximity =
       expf(-.68f * (p.x + 3.05f) - .15f * (p.y - .57f) * (p.y - .57f));
@@ -85,7 +89,7 @@ Vec lighting(Vertex v) {
       Vec{.51, .419, .348} * ((.13 + .87 * ao) * up * (.84 + .3 * top)) +
       Vec{.32, .42, .49} * (proximity * ao) + Vec{1.08, 1.19, 1.29} * day +
       Vec{1.56, 1.19, .67} * sun;
-  Vec lamp = (hasDisplay || hasCabinet || hasBalloon ? Vec{-2.28, -2.16, 1.7}
+  Vec lamp = (hasDisplay || hasCabinet || hasBalloon || hasComputer ? Vec{-2.28, -2.16, 1.7}
                                        : Vec{2.32, 2.31, 1.7}) -
              p;
   light = light +
@@ -120,7 +124,10 @@ Vec lighting(Vertex v) {
       for (float y : {1.52f, .08f, -1.5f})
         posterLight(p.y - y, 3.f - p.x);
     if (hasBalloon && p.x > 2.4f)
-      for (float y : {.76f, -.68f})
+      for (float y : {1.40f, 0.f, -1.315f})
+        posterLight(p.y - y, 3.f - p.x);
+    if (hasComputer && p.x > 2.4f)
+      for (float y : {.77f, -.77f})
         posterLight(p.y - y, 3.f - p.x);
     if (hasCabinet && p.x > 2.4f)
       posterLight(p.y, 3.f - p.x);
@@ -137,7 +144,13 @@ Vec lighting(Vertex v) {
       light = light + Vec{1, .85, .58} * (ao * (.44f + wash));
     }
   }
-  if ((k >= 31 && k <= 35) || (k >= 39 && k <= 43)) {
+  if (hasComputer) {
+    Vec screen = Vec{-.28f, -2.6f, 1.21f} - p;
+    float glow = (.15f + max(0.f, screen.unit().dot(n))) / (1 + 8 * screen.dot(screen));
+    light = light + Vec{.16f, .66f, .56f} * (glow * ao)
+                  + Vec{.57f, .42f, .28f} * (top * ao * up);
+  }
+  if ((k >= 31 && k <= 35) || (k >= 39 && k <= 47)) {
     float key = max(0.f, n.dot(Vec{-.48f, -.79f, .63f}.unit()));
     float fill = (.34f + .66f * ao) * (.49f + .55f * key);
     light = light * .36f + Vec{1, .98, .955} * fill;
@@ -171,6 +184,7 @@ int main() {
   hasCabinet =
       any_of(v.begin(), v.end(), [](const Vertex &p) { return p.kind == 37; });
   hasBalloon = any_of(v.begin(), v.end(), [](const Vertex &p) { return p.kind == 40; });
+  hasComputer = any_of(v.begin(), v.end(), [](const Vertex &p) { return p.kind == 48; });
   // Omit lettering and the movable cupboard front from shadow and AO rays.
   q.erase(remove_if(q.begin(), q.end(),
                     [&](const Quad &face) {

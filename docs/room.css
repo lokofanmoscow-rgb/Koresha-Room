@@ -905,12 +905,21 @@ progress {
   box-shadow: 0 0 22px #ffc06366;
   border-color: var(--gold);
 }
+.sergey #stick,
 .slava #stick,
 .damir #stick,
 .valera #stick {
   bottom: var(--bottom);
 }
+.seated header,
+.seated #stick,
+.seated .shade,
 .crossing #stick,
 .crossing header {
   visibility: hidden;
+}
+#monitor {
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
 }
