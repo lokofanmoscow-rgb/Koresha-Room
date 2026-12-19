@@ -6,7 +6,7 @@
 #include <fstream>
 #include <vector>
 using namespace std;
-static bool hasDisplay, hasCabinet;
+static bool hasDisplay, hasCabinet, hasBalloon;
 struct Vec {
   float x, y, z;
   Vec operator+(Vec b) const { return {x + b.x, y + b.y, z + b.z}; }
@@ -85,7 +85,7 @@ Vec lighting(Vertex v) {
       Vec{.51, .419, .348} * ((.13 + .87 * ao) * up * (.84 + .3 * top)) +
       Vec{.32, .42, .49} * (proximity * ao) + Vec{1.08, 1.19, 1.29} * day +
       Vec{1.56, 1.19, .67} * sun;
-  Vec lamp = (hasDisplay || hasCabinet ? Vec{-2.28, -2.16, 1.7}
+  Vec lamp = (hasDisplay || hasCabinet || hasBalloon ? Vec{-2.28, -2.16, 1.7}
                                        : Vec{2.32, 2.31, 1.7}) -
              p;
   light = light +
@@ -119,6 +119,9 @@ Vec lighting(Vertex v) {
     if (hasDisplay && p.x > 2.4f)
       for (float y : {1.52f, .08f, -1.5f})
         posterLight(p.y - y, 3.f - p.x);
+    if (hasBalloon && p.x > 2.4f)
+      for (float y : {.76f, -.68f})
+        posterLight(p.y - y, 3.f - p.x);
     if (hasCabinet && p.x > 2.4f)
       posterLight(p.y, 3.f - p.x);
     if (hasCabinet && p.y < -2.3f)
@@ -134,7 +137,7 @@ Vec lighting(Vertex v) {
       light = light + Vec{1, .85, .58} * (ao * (.44f + wash));
     }
   }
-  if ((k >= 31 && k <= 35) || k == 39) {
+  if ((k >= 31 && k <= 35) || (k >= 39 && k <= 43)) {
     float key = max(0.f, n.dot(Vec{-.48f, -.79f, .63f}.unit()));
     float fill = (.34f + .66f * ao) * (.49f + .55f * key);
     light = light * .36f + Vec{1, .98, .955} * fill;
@@ -167,6 +170,7 @@ int main() {
       any_of(v.begin(), v.end(), [](const Vertex &p) { return p.kind == 25; });
   hasCabinet =
       any_of(v.begin(), v.end(), [](const Vertex &p) { return p.kind == 37; });
+  hasBalloon = any_of(v.begin(), v.end(), [](const Vertex &p) { return p.kind == 40; });
   // Omit lettering and the movable cupboard front from shadow and AO rays.
   q.erase(remove_if(q.begin(), q.end(),
                     [&](const Quad &face) {

@@ -14,7 +14,9 @@ def diff(a):
 
 
 with gzip.open(
-    "docs/damir.bin"
+    "docs/slava.bin"
+    if "--slava" in sys.argv
+    else "docs/damir.bin"
     if "--damir" in sys.argv
     else "docs/valera.bin"
     if "--valera" in sys.argv

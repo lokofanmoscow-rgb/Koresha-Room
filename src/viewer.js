@@ -26,8 +26,9 @@ const galleries = [
   [],
   ["city", "zenit", "naruto"],
   ["rubin", "spartak", "rice"],
+  ["zenit", "titan"],
 ];
-const viewsOutside = ["landscape", "valera", "damir"];
+const viewsOutside = ["landscape", "valera", "damir", "slava"];
 const maps = [
   "friends.jpg",
   "landscape.jpg",
@@ -44,7 +45,8 @@ const maps = [
   "valera.jpg",
   "damir.jpg",
   "bag.png",
-  ...galleries.flat().map((name) => name + ".jpg"),
+  "slava.jpg",
+  ...new Set(galleries.flat().map((name) => name + ".jpg")),
 ];
 const vertexShader = `
  attribute vec3 tint, light;
@@ -66,7 +68,7 @@ const fragmentShader = `
  varying vec2 U;
  uniform sampler2D pic,wood;
  float hash(vec2 p){return fract(sin(dot(mod(p,100.),vec2(12.9898,78.233)))*43758.545);}
- #if K==33
+ #if K==33 || K==41 || K==42
  float noise2(vec2 xy){
    vec2 i=floor(xy),f=fract(xy);
    f=f*f*(3.-2.*f);
@@ -156,6 +158,31 @@ const fragmentShader = `
    highlight=vec3(1.,.84,.48)*(.16+.27*toast)*pow(max(0.,dot(r,normalize(vec3(.58,.14,.81)))),18.);
    grain=.049;
   #endif
+  #if K==40
+    // Milky latex, with a window reflection and the point lights overhead.
+    float softbox=pow(max(0.,dot(r,normalize(vec3(.92,.0,.22)))),10.);
+    float spot=pow(max(0.,dot(r,normalize(vec3(-.6,.7,.41)))),80.);
+    light=light*.65+vec3(.29,.30,.325);
+    highlight=vec3(.3*softbox+.29*spot+.12*fres);
+    grain=.009;
+  #endif
+  #if K==41 || K==42
+    vec3 q=P-vec3(0.,-17.77,.818);
+    vec2 st=q.xy+q.z*vec2(.73,.97);
+    float gloss=pow(max(0.,dot(r,normalize(vec3(.49,.24,.84)))),15.);
+    float pores=.6*noise2(st*425.)+.4*noise2(st*922.);
+    #if K==41
+      col*=.94+.08*pores+.06*noise2(st*141.);
+      highlight=vec3(.98,.91,.72)*(.14*gloss+.07*fres);
+      grain=.018;
+    #else
+      float toast=.65*pores+.35*noise2(st*132.);
+      col*=mix(vec3(.48,.29,.26),vec3(1.33,1.41,1.41),smoothstep(.21,.76,toast));
+      col*=.44+.40*smoothstep(.16,.42,pores);
+      highlight=vec3(1.,.79,.61)*(.12*gloss+.52*smoothstep(.71,.91,pores));
+      grain=.065;
+    #endif
+  #endif
   #if K==34 || K==35
    highlight=vec3(1.,.94,.83)*(.13*fres+.18*smoothstep(.72,.99,r.x)+.20*pow(max(0.,r.z),36.));
    grain=.007;
@@ -174,7 +201,7 @@ const fragmentShader = `
   gl_FragColor=vec4(rgb,1.);
  }`;
 const rooms = [];
-const titles = ["Комната корешей", "Комната Валеры", "Комната Дамира"];
+const titles = ["Комната корешей", "Комната Валеры", "Комната Дамира", "Комната Славы"];
 const portal = $("#portal");
 // Each connecting door is rendered once, from either side. Its pivot uses
 // the local coordinates from the Blender scene that owns the door mesh.
@@ -196,6 +223,15 @@ const doors = [
     direction: 1,
     approach: [14, 16],
     arrive: [15, 17],
+  },
+  {
+    x: -2.21,
+    y: -14.75,
+    handleX: -2.58,
+    local: [1.6, 2.95],
+    direction: 1,
+    approach: [25, 27],
+    arrive: [26, 28],
   },
 ];
 const cabinet = {
@@ -279,33 +315,37 @@ function decode(bytes, textures, index) {
     triangles.set([j, j + 1, m + 1, j, m + 1, m], i * 6);
   }
   geometry.setIndex(new T.BufferAttribute(triangles, 1));
-  // Static walls and moving leaves share the underlying GPU buffers.
-  const moving = index === 2 ? cabinet : doors[index];
-  const layers = index === 2 ? [37, 38] : [22, 23];
-  const door = new T.BufferGeometry();
-  for (const [name, attr] of Object.entries(geometry.attributes))
-    door.setAttribute(name, attr);
-  door.setIndex(geometry.index);
-  geometry.groups = geometry.groups.filter(
-    ({ start, count, materialIndex: i }) => {
-      if (!layers.includes(materials[i].defines.K)) return true;
-      door.addGroup(start, count, i);
-      return false;
-    },
-  );
   const mesh = new T.Mesh(geometry, materials);
   mesh.rotation.z = index ? PI : 0;
   mesh.position.y = -5.9 * index;
-  const leaf = new T.Mesh(door, materials);
-  const pivot = new T.Group();
-  pivot.position.set(...moving.local, 0);
-  leaf.position.copy(pivot.position).negate();
-  pivot.position.applyEuler(mesh.rotation).add(mesh.position);
-  pivot.rotation.z = mesh.rotation.z;
-  pivot.add(leaf);
-  moving.pivot = pivot;
-  moving.rest = mesh.rotation.z;
-  scene.add(mesh, pivot);
+  scene.add(mesh);
+  // A room may have both a connecting door and an independent cupboard.
+  // Submeshes share all vertex/index buffers with the stationary geometry.
+  function attachLeaf(moving, layers) {
+    const door = new T.BufferGeometry();
+    for (const [name, attr] of Object.entries(geometry.attributes))
+      door.setAttribute(name, attr);
+    door.setIndex(geometry.index);
+    geometry.groups = geometry.groups.filter(
+      ({ start, count, materialIndex: i }) => {
+        if (!layers.includes(materials[i].defines.K)) return true;
+        door.addGroup(start, count, i);
+        return false;
+      },
+    );
+    const leaf = new T.Mesh(door, materials);
+    const pivot = new T.Group();
+    pivot.position.set(...moving.local, 0);
+    leaf.position.copy(pivot.position).negate();
+    pivot.position.applyEuler(mesh.rotation).add(mesh.position);
+    pivot.rotation.z = mesh.rotation.z;
+    pivot.add(leaf);
+    moving.pivot = pivot;
+    moving.rest = mesh.rotation.z;
+    scene.add(pivot);
+  }
+  if (doors[index]) attachLeaf(doors[index], [22, 23]);
+  if (index === 2) attachLeaf(cabinet, [37, 38]);
   return mesh;
 }
 const position = () => [x, y, z, yaw, pitch, fov];
@@ -389,6 +429,20 @@ function pose(i) {
     [-0.88, -11.71, 1.27, 2.089, -0.282, fit(0.39, 0.319)],
     // Both club posters on the entrance wall, including narrow phones.
     [0.33, -10.89, 1.78, 0, -0.032, clamp((360 / PI) * Math.atan(0.89 / ratio), 62, 135)],
+    // 25–28: travel between Damir and Slava in both directions.
+    [-2.18, -13.43, 1.43, PI, -0.188, thin ? 86 : 67],
+    thin
+      ? [-1.19, -16.18, 1.49, PI - 0.57, -0.156, fit(0.82, 0.545)]
+      : [-1.34, -15.97, 1.47, PI - 0.49, -0.104, fit(0.58, 1.04)],
+    [-2.18, -16.07, 1.43, 0, -0.188, thin ? 86 : 67],
+    [-1.86, -13.51, 1.49, 0.62, -0.155, fit(0.59, 0.514)],
+    // Slava's table, record player, prints, window, and individual dishes.
+    [0, -17.14, 1.41, PI, -0.787, fit(0.48, 0.62)],
+    [0.26, -16.31, 1.42, 0, -0.393, fit(0.69, 0.94)],
+    [-1.12, -17.80, 1.79, -PI / 2, -0.036, clamp((360 / PI) * Math.atan(0.786 / ratio), 62, 132)],
+    [1.08, -18.275, 1.73, PI / 2, 0.055, fit(0.56, 0.81)],
+    [0.235, -17.345, 1.234, PI, -0.81, fit(0.5, 0.427)],
+    [-0.235, -17.345, 1.25, PI, -0.764, fit(0.5, 0.415)],
   ];
   return poses[i];
 }
@@ -423,6 +477,8 @@ function switchRoom(index) {
   showRooms([index]);
   document.body.classList.toggle("valera", index === 1);
   document.body.classList.toggle("damir", index === 2);
+  document.body.classList.toggle("slava", index === 3);
+  vinyl.select(index === 3 ? "buryatia.mp3" : null);
   $("nav").hidden = index !== 0;
   $("h1 span").textContent = titles[index];
   canvas.setAttribute(
@@ -614,10 +670,12 @@ function walk(dt) {
       if ((cabinet.open || cabinet.tween) && x < -0.83 && x > -1.49)
         back = -1.42;
     }
+    if (active === 3) back = x > 1.82 ? -1.86 : -2.47;
+    const player = active === 3 && x > -0.9 && x < 1.45;
     y = clamp(
       y + speed * (front * cos(yaw) - right * sin(yaw)),
       origin + back,
-      origin + (x > 1.82 ? 1.74 : 2.35),
+      origin + (x > 1.82 ? 1.74 : player ? 1.97 : 2.35),
     );
     const dist = hypot(x, y - tableY());
     if (dist < 0.94) {
@@ -643,6 +701,7 @@ function walk(dt) {
 const target = new T.Vector3();
 // Keep the control below the actual disc, also reachable on small screens.
 const disc = new T.Vector3(1.7784, -2.5834, 0.792);
+const anthemDisc = new T.Vector3(0.2516, -15.1166, 0.792);
 const book = new T.Vector3(2.485, -1.36, 1.443);
 const reader = $("#reader");
 const read = $("#read");
@@ -681,7 +740,7 @@ function takeBook() {
   });
 }
 read.onclick = takeBook;
-function positionVinyl() {
+function positionVinyl(disc) {
   const p = target.copy(disc).project(camera);
   const left = (innerWidth * (1 + p.x)) / 2;
   const top = (innerHeight * (1 - p.y)) / 2;
@@ -716,12 +775,17 @@ function draw() {
   renderer.render(scene, camera);
   dirty = false;
   positionPortal();
+  if (active === 3 && !crossing && portal.hidden) {
+    read.hidden = pin.hidden = true;
+    positionVinyl(anthemDisc);
+    return;
+  }
   if (active || crossing || !portal.hidden) {
     read.hidden = pin.hidden = $("#vinyl").hidden = true;
     near = false;
     return;
   }
-  positionVinyl();
+  positionVinyl(disc);
   positionBook();
   near = hypot(x - 0.182, y + 0.834) < 1.17;
   const p = target.set(0.182, -0.834, 0.831).project(camera);
@@ -803,6 +867,8 @@ function show(type, id) {
       landscape: "Вид из окна",
       valera: "Вид из окна Валеры",
       damir: "Вид из окна Дамира",
+      slava: "Вид из окна Славы • Улан-Удэ",
+      titan: "Атака титанов • Финальный сезон",
       rubin: "Рубин Казань",
       spartak: "Спартак Москва",
       rice: "Арсенал • IT’S NOT DONE. — Деклан Райс. Arsenal FC, 2026 Premier League Champions",
@@ -897,6 +963,18 @@ function pick(a, b) {
     if (k >= 28 && k <= 30) return show(galleries[active][k - 28]);
     if (k === 11) return show(viewsOutside[active]);
     if (k === 10) return show("person", active - 1);
+    if (active === 3) {
+      if (hit.point.distanceTo(anthemDisc) < 0.24 ||
+          (hit.point.y > -15.42 && Math.abs(hit.point.x - 0.3) < 0.91 && hit.point.z > 0.12 && hit.point.z < 1.12))
+        return inReach(anthemDisc) ? vinyl.toggle() : go(30);
+      if (k === 19) return go(view === 29 ? 26 : 29);
+      if (k === 34 || k === 41 || k === 42 || k === 43 ||
+          (k === 2 && hit.point.distanceTo(new T.Vector3(-0.235,-17.735,.84)) < .2)) {
+        const dish = hit.point.x > 0 ? 33 : 34;
+        return go(view === dish ? 29 : dish);
+      }
+      return;
+    }
     if (active === 2) {
       if (
         (k >= 36 && k <= 38) ||
@@ -1010,9 +1088,9 @@ window.addEventListener("keydown", (e) => {
     return;
   if (e.code === "KeyE" && !e.repeat) {
     if (!portal.hidden) return useDoor(nearby);
+    if (!$("#vinyl").hidden) return vinyl.toggle();
     if (active) return;
     if (!read.hidden) return takeBook();
-    if (!$("#vinyl").hidden) return vinyl.toggle();
     receipt();
   }
   keys.add(e.code);
@@ -1033,7 +1111,10 @@ function updateAmbient() {
   if (ambient)
     ambient.gain.setTargetAtTime(vinyl.playing ? 0 : 1, ctx.currentTime, 0.045);
 }
-vinyl.onchange = updateAmbient;
+vinyl.onchange = () => {
+  updateAmbient();
+  dirty = true;
+};
 function chords() {
   const notes = [
     [43, 55, 58, 62, 65],
@@ -1083,11 +1164,12 @@ async function start() {
   renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false });
   const loader = new T.TextureLoader();
   const done = () => $("#wait progress").value++;
-  const [, data, extra, third, ...textures] = await Promise.all([
+  const [, data, extra, third, fourth, ...textures] = await Promise.all([
     prepareBook((name) => "art/" + name).then(done),
     geometryBytes("room.bin?v=13"),
     geometryBytes("valera.bin?v=13"),
-    geometryBytes("damir.bin?v=15"),
+    geometryBytes("damir.bin?v=16"),
+    geometryBytes("slava.bin?v=16"),
     ...maps.map(async (name) => {
       const t = await loader.loadAsync("art/" + name);
       if (name === "wood.jpg") t.wrapS = t.wrapT = T.RepeatWrapping;
@@ -1096,7 +1178,7 @@ async function start() {
       return t;
     }),
   ]);
-  [data, extra, third].forEach((bytes, index) => {
+  [data, extra, third, fourth].forEach((bytes, index) => {
     const local = textures.slice();
     local[1] = textures[maps.indexOf(viewsOutside[index] + ".jpg")];
     rooms.push(decode(gunzipSync(bytes), local, index));
@@ -1117,6 +1199,15 @@ async function start() {
     "damir-window": [2, 21],
     "damir-table": [2, 22],
     "damir-clubs": [2, 24],
+    "slava-door": [2, 25],
+    slava: [3, 26],
+    "slava-return": [3, 27],
+    "slava-table": [3, 29],
+    "slava-vinyl": [3, 30],
+    "slava-posters": [3, 31],
+    "slava-window": [3, 32],
+    buuzy: [3, 33],
+    croutons: [3, 34],
   };
   const requested = url.searchParams.get("view");
   const [index, initial] = Object.hasOwn(routes, requested)

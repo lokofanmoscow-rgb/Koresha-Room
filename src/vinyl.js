@@ -61,6 +61,7 @@ function catalog(endpoint) {
   });
 }
 
+let anthem = null;
 let candidates,
   expires = 0,
   current,
@@ -68,7 +69,7 @@ let candidates,
 const unavailable =
   "Фрагмент недоступен. Нажмите на пластинку, чтобы повторить.";
 function prepare() {
-  if (candidates && Date.now() < expires) return;
+  if (anthem || (candidates && Date.now() < expires)) return;
   expires = Date.now() + 180000;
   candidates = [];
   for (const endpoint of [apple + "kz", deezer, apple + "us"]) {
@@ -96,14 +97,48 @@ function stop(note = "") {
   current = null;
   clearTimeout(prior?.timeout);
   prior?.audio?.pause();
-  button.textContent = "▶︎ Включить песню";
+  button.textContent = anthem ? "▶︎ Включить гимн Бурятии" : "▶︎ Включить песню";
   button.setAttribute("aria-pressed", "false");
   vinyl.playing = false;
   vinyl.onchange();
   message(note);
 }
+// The anthem is served alongside the room. Keep it out of the initial
+// download and start playback inside the tap event for mobile browsers.
+function select(source) {
+  if (source === anthem) return;
+  anthem = source;
+  stop();
+}
+async function playAnthem() {
+  const audio = new Audio(anthem);
+  const session = { audio };
+  current = session;
+  button.textContent = "Загрузка…";
+  const failed = () => {
+    if (session === current) stop("Не удалось включить гимн. Нажмите ещё раз.");
+  };
+  audio.onerror = failed;
+  audio.onended = audio.onpause = () => {
+    if (session === current) stop();
+  };
+  audio.onplaying = () => {
+    if (session !== current) return audio.pause();
+    button.textContent = "■ Остановить";
+    button.setAttribute("aria-pressed", "true");
+    message("Гимн Республики Бурятия");
+    vinyl.playing = true;
+    vinyl.onchange();
+  };
+  try {
+    await audio.play();
+  } catch {
+    failed();
+  }
+}
 async function toggle() {
   if (current) return stop();
+  if (anthem) return playAnthem();
   prepare();
   current = { sources: candidates, tried: new Set() };
   button.textContent = "Загрузка…";
@@ -165,4 +200,4 @@ async function tryPreview(session) {
     else failed();
   }
 }
-export const vinyl = { prepare, toggle, playing: false, onchange: () => {} };
+export const vinyl = { select, prepare, toggle, playing: false, onchange: () => {} };

@@ -65,3 +65,15 @@ Mongolian flag adapted from flag-icons (mn.svg).
 Flags of Tatarstan, Buryatia and Moscow (rider on shield) from
 @russian-flags/regions 1.0.2 (ta.svg, bu.svg, mow.svg).
 Official state and municipal symbols, Russian Civil Code art. 1259(6).
+
+Комната Славы
+
+Государственный гимн Республики Бурятия «Песня о родной земле».
+Музыка Анатолия Андреева, слова Дамбы Жалсараева, русский перевод Олега Дмитриева.
+Запись TheKhanate, 24.03.2016, https://www.youtube.com/watch?v=txophcbu-yY
+Копия записи https://github.com/tymshey/grzegorzverse-hoi4/blob/main/grzegorz/music/kampuchea/national-anthem-of-buryatia-buryaad-ulasai-turyn-duulal-gimn-buryatii.ogg
+В начале сокращена тишина. Аудио перекодировано в MP3 для мобильных браузеров.
+
+Постер Attack on Titan The Final Season, вариант с японским заголовком.
+© Hajime Isayama, Kodansha / Attack on Titan The Final Season Production Committee.
+https://github.com/keen903/Anime-Website/blob/main/IMG/Series/Final%20pt1.jpeg

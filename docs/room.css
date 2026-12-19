@@ -905,6 +905,7 @@ progress {
   box-shadow: 0 0 22px #ffc06366;
   border-color: var(--gold);
 }
+.slava #stick,
 .damir #stick,
 .valera #stick {
   bottom: var(--bottom);
