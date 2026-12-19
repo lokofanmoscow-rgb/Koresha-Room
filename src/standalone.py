@@ -23,7 +23,7 @@ for expression in [
     '"art/" + name',
     '"room.bin?v=13"',
     '"valera.bin?v=13"',
-    '"damir.bin?v=14"',
+    '"damir.bin?v=15"',
 ]:
     assert expression in source
     key = expression.split("?v=")[0] + '"' if "?v=" in expression else expression
@@ -48,7 +48,7 @@ code = (
     + js
 )
 html = html.replace(
-    '<script defer src="room.js?v=14"></script>', "<script>" + code + "</script>"
+    '<script defer src="room.js?v=15"></script>', "<script>" + code + "</script>"
 )
 (build / "Koresha-Room.html").write_text(
     html + "<!--" + (docs / "credits.txt").read_text() + "-->"

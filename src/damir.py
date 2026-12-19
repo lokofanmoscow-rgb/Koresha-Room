@@ -1,4 +1,4 @@
-"""Damir's cupboard and a hand-crimped echpochmak on glazed porcelain."""
+"""Damir’s cupboard, hand-crimped echpochmak and takeaway bag."""
 
 from math import cos, pi, sin, tau
 
@@ -312,3 +312,93 @@ def build_dish(part, grid, soft, ty):
         pastry.form(
             "e3ac63", (r * cos(a), r * sin(a), d * 0.32), (d, d * 1.5, d), 0.72, 8
         )
+
+
+def build_bag(part, grid, ty):
+    """Folded takeaway sack. Local -Y faces the visitor by the window."""
+    part("McDonald’s • крафт-пакет")
+    turn = 0.60
+    origin = np.array([0.171, ty + 0.244, 0.802])
+    right = np.array([cos(turn), sin(turn), 0])
+    back = np.array([-sin(turn), cos(turn), 0])
+    up = np.array([0, 0, 1])
+
+    def patch(points, u, v, rect):
+        x, y, w, h = rect
+        uv = np.stack([(x + w * u) / 2048, 1 - (y + h * (1 - v)) / 1120], axis=2)
+        grid("ffffff", points, 39, uv)
+
+    def smooth(t):
+        t = np.clip(t, 0, 1)
+        return t * t * (3 - 2 * t)
+
+    # Width coordinate s is -1..1. Both printed panels pinch together at
+    # the top. Slightly irregular compression lines run out of the corners.
+    def face(s, t, side=-1, lift=0):
+        pinch = smooth((t - 0.39) / 0.61)
+        x = s * (0.169 + 0.005 * np.sin(pi * t) + 0.002 * np.sin(12 * t + s))
+        x += 0.005 * t + 0.0015 * np.sin(31 * t + 2 * s) * np.sin(pi * t)
+        z = 0.458 * t + t**4 * (0.004 * s + 0.002 * np.sin(9 * s + 0.6))
+        d = 0.091 * (1 - pinch) + 0.003
+        d += 0.012 * (1 - s**2) * np.sin(pi * t)
+        creases = 0.002 * np.sin(14 * s + 5 * t) + 0.001 * np.cos(25 * s - 8 * t)
+        for a, b, slope, span in [
+            (-0.91, 0.06, 0.74, 0.28),
+            (0.86, 0.06, -0.5, 0.37),
+            (0.82, 0.83, 0.86, 0.24),
+            (-0.94, 0.88, -0.74, 0.21),
+            (-0.4, 0.1, -0.33, 0.19),
+            (0.56, 0.27, -0.62, 0.1),
+        ]:
+            q = (s - a - slope * (t - b)) / 0.068
+            creases -= 0.006 * np.exp(-q * q - ((t - b) / span) ** 2)
+        d += creases * (1 - t**6) - 0.003 * np.exp(-(((t - 0.05) / 0.012) ** 2))
+        y = 0.008 * t**2 + side * (d + lift)
+        return origin + x[..., None] * right + y[..., None] * back + z[..., None] * up
+
+    u, v = np.meshgrid(np.linspace(0, 1, 49), np.linspace(0, 1, 41))
+    for side in [-1, 1]:
+        patch(face(-side * (2 * u - 1), v, side), u, v, (9, 8, 802, 1104))
+
+    # Two inward pleats and triangular bottom folds in each striped gusset.
+    u, t = np.meshgrid(np.linspace(0, 1, 17), v[:, 0])
+    for edge in [-1, 1]:
+        ridge = 1 - np.abs(2 * u - 1)
+        fold = ridge * (0.009 + 0.064 * smooth((t - 0.36) / 0.64))
+        fold *= smooth(t / 0.18)
+        fold -= 0.006 * ridge * np.exp(-(((t - 0.21 * ridge) / 0.022) ** 2))
+        # Sample between the actual creased faces, even at the pinched seam.
+        s = edge * (1 - fold / 0.169)
+        f, b = face(s, t), face(s, t, 1)
+        p = f + (b - f) * u[..., None]
+        patch(p[:, ::edge], u, t, (834, 14, 415, 1092))
+
+    # The twice-turned lip wraps over the top and projects over the front.
+    part("McDonald’s • загиб и пломба")
+    u, v = np.meshgrid(np.linspace(0, 1, 49), [0, 0.04, 0.11, 0.38, 0.72, 0.94, 1])
+    s = u * 2 - 1
+    lip = np.array([0.003, 0.008, 0.010, 0.009, 0.008, 0.007, 0.005])[:, None]
+    flap = face(s, 0.893 + 0.107 * v, lift=lip)
+    patch(flap[1:], u[1:], v[1:], (12, 72, 790, 106))
+    patch(flap[:2], u[:2], v[:2], (1610, 431, 400, 16))
+    cap = np.stack([flap[-1], face(s[-1], v[-1], 1)]) + 0.0005 * up
+    patch(cap, u[:2], v[:2], (15, 14, 790, 14))
+
+    u, v = np.meshgrid(
+        np.linspace(0, 1, 13), [0, 0.22, 0.375, 0.41, 0.47, 0.7, 0.96, 1]
+    )
+    lift = np.array([0.002, 0.002, 0.005, 0.012, 0.012, 0.011, 0.009, 0.007])[:, None]
+    patch(
+        face((u - 0.5) * 0.24, 0.824 + 0.176 * v, lift=lift),
+        u,
+        v,
+        (1305, 402, 234, 448),
+    )
+
+    # Independent adhesive label conforming to the paper, with a lifted corner.
+    part("McDonald’s • 7 заказ")
+    u, v = np.meshgrid(np.linspace(0, 1, 43), np.linspace(0, 1, 17))
+    s = (u - 0.5) * 1.62 + 0.012 * (v - 0.5)
+    t = 0.568 + 0.232 * v - 0.013 * (u - 0.5)
+    lift = 0.002 + 0.006 * smooth((u - v - 0.85) / 0.15)
+    patch(face(s, t, lift=lift), u, v, (1283, 5, 745, 305))

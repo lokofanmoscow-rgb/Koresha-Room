@@ -48,6 +48,7 @@ maps = {
     28: "rubin.jpg" if damir else "city.jpg",
     29: "spartak.jpg" if damir else "zenit.jpg",
     30: "rice.jpg" if damir else "naruto.jpg",
+    39: "bag.png",
 }
 
 
@@ -891,10 +892,11 @@ if private:
         part = name
 
     if damir:
-        from damir import build_cabinet, build_dish
+        from damir import build_bag, build_cabinet, build_dish
 
         build_cabinet(select_part, box, cyl, rod, soft, frame, grid, krombacher)
         build_dish(select_part, grid, soft, ty)
+        build_bag(select_part, grid, ty)
     else:
         from collection import build
         from display import build_display
@@ -915,16 +917,12 @@ if private:
             pts = p * (-1, -1, 1) + (door_x + next_door, 0, 0)
             groups.setdefault(key, []).append((pts, n * (-1, -1, 1), uv, f))
 
-    part = (
-        "Постеры • Рубин, Спартак, Деклан Райс"
-        if damir
-        else "Постеры • Манчестер Сити, Зенит, Наруто"
-    )
+    entry_posters = "Постеры • Рубин и Спартак"
     posters = (
         [
-            (28, 1.52, 1.26, 0.916),
-            (29, 0.018, 1.35, 0.844),
-            (30, -1.47, 1.28 * 1054 / 1492, 1.28),
+            (28, 0.49, 1.26, 0.916),
+            (29, -1.11, 1.35, 0.844),
+            (30, 0, 1.28 * 1054 / 1492, 1.28),
         ]
         if damir
         else [
@@ -934,6 +932,9 @@ if private:
         ]
     )
     for k, y, w, h in posters:
+        part = "Постеры • Манчестер Сити, Зенит, Наруто"
+        if damir:
+            part = "Постер • Деклан Райс" if k == 30 else entry_posters
         z = 1.76
         if damir and k == 30:
             # Thin matte-black rails with a recessed inner edge. No glazing.
@@ -988,6 +989,10 @@ for (label, c, k), items in sorted(groups.items(), key=lambda item: item[0][2]):
     offsets = np.cumsum([0] + [len(p) for p in pos[:-1]])
     idx = np.concatenate([q + o for q, o in zip(quads, offsets)]).astype("i")
     p, n, uv = map(np.concatenate, (pos, nor, tex))
+    if damir and label == entry_posters:
+        # Rotate both frames, prints and lamps together onto the entrance wall.
+        p = p[:, [1, 0, 2]] * (1, -1, 1) + (0, 0.10, 0)
+        n = n[:, [1, 0, 2]] * (1, -1, 1)
     if label == "Проигрыватель":
         p[:, 0] = p[:, 0] * 0.78 + 0.78
         p[:, 1] = (p[:, 1] + 2.95) * 0.78 - 2.95
@@ -1049,8 +1054,11 @@ light(
 for x in portraits:
     light("Галерея", (x, 2.51, 2.94), (1, 0.78, 0.51), 12, 0.44, (x, 2.91, 1.79))
 if private:
-    for _, y, _, _ in posters:
-        light("Постер", (2.75, y, 2.5), (1, 0.87, 0.69), 8, 0.57, (3, y, 1.7))
+    for k, y, _, _ in posters:
+        source, target = (2.75, y, 2.5), (3, y, 1.7)
+        if damir and k != 30:
+            source, target = (y, -2.65, 2.5), (y, -2.9, 1.7)
+        light("Постер", source, (1, 0.87, 0.69), 8, 0.57, target)
     light("Стол", (0, -0.8, 2.2), (1, 0.95, 0.9), 24, 1.15, (0, ty, 0.97))
     if damir:
         for z in [0.66, 1.04, 1.42]:

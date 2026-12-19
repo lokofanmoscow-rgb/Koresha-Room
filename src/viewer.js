@@ -43,6 +43,7 @@ const maps = [
   "referee.jpg",
   "valera.jpg",
   "damir.jpg",
+  "bag.png",
   ...galleries.flat().map((name) => name + ".jpg"),
 ];
 const vertexShader = `
@@ -78,8 +79,13 @@ const fragmentShader = `
   vec3 col=C;
   float speck=hash(floor(gl_FragCoord.xy))-.5;
   float grain=.027;
-  #if (K >= 10 && K <= 21) || (K >= 28 && K <= 30)
+  #if (K >= 10 && K <= 21) || (K >= 28 && K <= 30) || K==39
     col=texture2D(pic,U).rgb;
+  #endif
+  #if K==39
+    // Fine paper fibres, fixed to the printed panels.
+    vec2 paper=U*vec2(2048.,1120.);
+    col*=.97+.045*hash(floor(paper))+.015*hash(floor(paper*vec2(.16,.76)));
   #endif
   #if K==11
     gl_FragColor=vec4(col*1.04+vec3(.025,.018,.009),1.);return;
@@ -255,11 +261,13 @@ function decode(bytes, textures, index) {
           uniforms: {
             pic: {
               value:
-                k >= 28 && k <= 30
-                  ? textures[maps.indexOf(galleries[index][k - 28] + ".jpg")]
-                  : k <= 21
-                    ? textures[k - 10] || null
-                    : null,
+                k === 39
+                  ? textures[maps.indexOf("bag.png")]
+                  : k >= 28 && k <= 30
+                    ? textures[maps.indexOf(galleries[index][k - 28] + ".jpg")]
+                    : k <= 21
+                      ? textures[k - 10] || null
+                      : null,
             },
             wood: { value: textures[9] },
           },
@@ -374,8 +382,13 @@ function pose(i) {
     // Cupboard, plate, posters and window in Damir's room.
     [-0.62, -13.02, 1.2, PI, -0.222, fit(0.79, 0.445)],
     [0, -11.411, 1.235, PI, -0.99, fit(0.48, 0.508)],
-    [1.32, -11.8, 1.78, -PI / 2, -0.062, fit(0.432, 0.593)],
+    [-1.2, -11.8, 1.78, -PI / 2, -0.012, fit(0.61, 0.44)],
     [1.08, -12.375, 1.73, PI / 2, 0.055, fit(0.56, 0.81)],
+    // Table from the window corner and a closer look at the order sticker.
+    [-1.6, -10.768, 1.46, 2.174, -0.126, fit(0.52, 0.483)],
+    [-0.88, -11.71, 1.27, 2.089, -0.282, fit(0.39, 0.319)],
+    // Both club posters on the entrance wall, including narrow phones.
+    [0.33, -10.89, 1.78, 0, -0.032, clamp((360 / PI) * Math.atan(0.89 / ratio), 62, 135)],
   ];
   return poses[i];
 }
@@ -886,13 +899,14 @@ function pick(a, b) {
     if (k === 10) return show("person", active - 1);
     if (active === 2) {
       if (
-        k >= 36 ||
+        (k >= 36 && k <= 38) ||
         k === 12 ||
         (Math.abs(hit.point.x + 0.62) < 0.405 &&
           hit.point.y < -14.04 &&
           hit.point.z < 1.6)
       )
         return toggleCabinet();
+      if (k === 39) return go(view === 23 ? 22 : 23);
       if (k === 19 || (k >= 33 && k <= 35)) return go(view === 19 ? 15 : 19);
       return;
     }
@@ -1073,7 +1087,7 @@ async function start() {
     prepareBook((name) => "art/" + name).then(done),
     geometryBytes("room.bin?v=13"),
     geometryBytes("valera.bin?v=13"),
-    geometryBytes("damir.bin?v=14"),
+    geometryBytes("damir.bin?v=15"),
     ...maps.map(async (name) => {
       const t = await loader.loadAsync("art/" + name);
       if (name === "wood.jpg") t.wrapS = t.wrapT = T.RepeatWrapping;
@@ -1101,6 +1115,8 @@ async function start() {
     echpochmak: [2, 19],
     "damir-posters": [2, 20],
     "damir-window": [2, 21],
+    "damir-table": [2, 22],
+    "damir-clubs": [2, 24],
   };
   const requested = url.searchParams.get("view");
   const [index, initial] = Object.hasOwn(routes, requested)

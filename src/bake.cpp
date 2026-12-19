@@ -109,12 +109,21 @@ Vec lighting(Vertex v) {
     float level = (.50f + .62f * diffuse) * (.65f + .35f * inside);
     light = light * .38f + Vec{1.f, .973f, .92f} * (fill * level);
   }
-  if ((hasDisplay || hasCabinet) && p.x > 2.4f && p.z < 2.56f) {
-    for (float y : {1.52f, .08f, -1.5f}) {
-      float d = p.y - y, dz = 2.56f - p.z, x = 3.f - p.x;
-      float f = expf(-(d * d + 4 * x * x) / (.095f + .16f * dz)) / (.6f + dz);
-      light = light + Vec{1, .72, .44} * (ao * f);
-    }
+  auto posterLight = [&](float offset, float depth) {
+    float dz = 2.56f - p.z;
+    float f = expf(-(offset * offset + 4 * depth * depth) /
+                   (.095f + .16f * dz)) / (.6f + dz);
+    light = light + Vec{1, .72, .44} * (ao * f);
+  };
+  if (p.z < 2.56f) {
+    if (hasDisplay && p.x > 2.4f)
+      for (float y : {1.52f, .08f, -1.5f})
+        posterLight(p.y - y, 3.f - p.x);
+    if (hasCabinet && p.x > 2.4f)
+      posterLight(p.y, 3.f - p.x);
+    if (hasCabinet && p.y < -2.3f)
+      for (float x : {.49f, -1.11f})
+        posterLight(p.x - x, 2.9f + p.y);
   }
   if (hasCabinet) {
     // Amber evening light from the large west window.
@@ -125,7 +134,7 @@ Vec lighting(Vertex v) {
       light = light + Vec{1, .85, .58} * (ao * (.44f + wash));
     }
   }
-  if (k >= 31 && k <= 35) {
+  if ((k >= 31 && k <= 35) || k == 39) {
     float key = max(0.f, n.dot(Vec{-.48f, -.79f, .63f}.unit()));
     float fill = (.34f + .66f * ao) * (.49f + .55f * key);
     light = light * .36f + Vec{1, .98, .955} * fill;
