@@ -27,7 +27,7 @@ const card = `<svg class="playing-card" viewBox="0 0 180 260" role="img" aria-la
   </g>
 </svg>`;
 const contents = [
-  '<div class="emboss"><span>♢</span><strong>Комната<br>корешей</strong><small>◆</small></div>',
+  '<div class="emboss"><span>♢</span><strong>ЛЕТОПИСЬ<br>КОРЕШЕЙ</strong><small>◆</small></div>',
   '<div class="print selfie" role="img" aria-label="Четверо друзей на ночной улице"></div>',
   '<strong class="name">MEHMET<br>YILMAZ</strong>',
   '<div class="print toast" role="img" aria-label="Ржаные гренки"></div>',
