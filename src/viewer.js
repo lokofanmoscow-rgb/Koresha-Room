@@ -36,7 +36,11 @@ const galleries = [
 ];
 const viewsOutside = ["landscape", "valera", "damir", "titan-yard", "stadium"];
 const art = (name) =>
-  name === "loko.jpg" ? "art/loko.jpg?v=21" : "art/" + name;
+  name === "damir.jpg"
+    ? "art/damir.jpg?v=22"
+    : name === "loko.jpg"
+      ? "art/loko.jpg?v=21"
+      : "art/" + name;
 const maps = [
   "friends.jpg",
   "landscape.jpg",
@@ -635,7 +639,7 @@ function switchRoom(index) {
   vinyl.select(
     index === 3 ? "buryatia.mp3" : index === 4 ? "svetlaya-polosa.mp3" : null,
     index === 4 ? "Noize MC · Светлая полоса" : "Гимн Республики Бурятия",
-    index === 4 ? "Включить припев" : "Включить гимн Бурятии",
+    index === 4 ? "Светлая полоса" : "Включить гимн Бурятии",
   );
   $("nav").hidden = index !== 0;
   $("h1 span").textContent = titles[index];
@@ -1128,14 +1132,9 @@ function show(type, id) {
     img.src = art(type + ".jpg");
     img.alt = {
       receipt: "Чек из паба Моллис",
-      landscape: "Вид из окна",
-      valera: "Вид из окна Валеры",
-      stadium: "Вид из окна Сергея • РЖД Арена",
       travel: "Карта путешествий Сергея",
       loko: "Локомотив Москва",
       noize: "Noize MC • Светлая полоса",
-      damir: "Вид из окна Дамира",
-      "titan-yard": "Вид из окна Славы • Двор у Титана",
       "naruto-event": "Наруто • Афиша по мотивам 全忍集結 4",
       titan: "Атака титанов • Финальный сезон",
       rubin: "Рубин Казань",
@@ -1226,11 +1225,11 @@ function pick(a, b) {
   )[0];
   if (!hit) return;
   const k = hit.object.material[hit.face.materialIndex].defines.K;
+  if (k === 11) return; // Window scenery stays behind the glass in every room.
   if (k === 22 || k === 23)
     return useDoor(doors.find((d) => d.pivot === hit.object.parent));
   if (active) {
     if (k >= 28 && k <= 30) return show(galleries[active][k - 28]);
-    if (k === 11) return show(viewsOutside[active]);
     if (k === 10) return show("person", active - 1);
     if (active === 4) {
       const p = hit.point;
@@ -1315,7 +1314,6 @@ function pick(a, b) {
   if (hit.point.distanceTo(disc) < 0.24)
     return inReach(disc) ? vinyl.toggle() : go(4);
   if (k === 13) return receipt();
-  if (k === 11) return show("landscape");
   if (k === 10) return show("person", Math.floor(hit.uv.x * 4));
   if (k === 19 || k === 12) go(1);
 }
@@ -1484,7 +1482,7 @@ async function start() {
     prepareBook(art).then(done),
     geometryBytes("room.bin?v=13"),
     geometryBytes("valera.bin?v=13"),
-    geometryBytes("damir.bin?v=16"),
+    geometryBytes("damir.bin?v=22"),
     geometryBytes("slava.bin?v=20"),
     geometryBytes("sergey.bin?v=21"),
     ...maps.map(async (name) => {

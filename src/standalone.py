@@ -23,11 +23,12 @@ for path in [
     )
 source = Path("src/viewer.js").read_text()
 for expression in [
+    '"art/damir.jpg?v=22"',
     '"art/loko.jpg?v=21"',
     '"art/" + name',
     '"room.bin?v=13"',
     '"valera.bin?v=13"',
-    '"damir.bin?v=16"',
+    '"damir.bin?v=22"',
     '"slava.bin?v=20"',
     '"sergey.bin?v=21"',
     '"buryatia.mp3"',
@@ -56,7 +57,7 @@ code = (
     + js
 )
 html = html.replace(
-    '<script defer src="room.js?v=21"></script>', "<script>" + code + "</script>"
+    '<script defer src="room.js?v=22"></script>', "<script>" + code + "</script>"
 )
 (build / "Koresha-Room.html").write_text(
     html + "<!--" + (docs / "credits.txt").read_text() + "-->"

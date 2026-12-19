@@ -332,15 +332,16 @@ for y, dy, z, dz in [
 ]:
     quad(teal if private else "446660", (-3.05, y, z), (0, dy, 0), (0, 0, dz), 0, 0.065)
 part = "Окно • пятый этаж"
-quad(
-    white,
-    (-3.165, 0.575, 2.165)
-    if slava
-    else (-3.25, 0.575, 1.86 if sergey else 1.82 if damir else 1.75 if valera else 1.88),
-    (0, 4.76 if sergey else 3.45, 0),
-    (0, 0, 2.56 if slava else 2.38),
-    11,
-)
+# Place the peak of Damir's tower underneath the top crossbar.
+if damir:
+    view_x, view_z, view_w, view_h = -3.16, 1.51, 4.08, 2.72
+elif slava:
+    view_x, view_z, view_w, view_h = -3.165, 2.165, 3.45, 2.56
+elif sergey:
+    view_x, view_z, view_w, view_h = -3.25, 1.86, 4.76, 2.38
+else:
+    view_x, view_z, view_w, view_h = -3.25, 1.75 if valera else 1.88, 3.45, 2.38
+quad(white, (view_x, 0.575, view_z), (0, view_w, 0), (0, 0, view_h), 11)
 for y in [-0.95, 2.1, -0.28, 1.66]:
     box(ivory, -3.05, y, 1.88, 0.21, 0.08, 2.09, 0, 0.06)
     box("b89b72", -2.94, y, 1.88, 0.026, 0.021, 2.05)
