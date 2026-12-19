@@ -49,7 +49,7 @@ tau = 2 * pi
 # Material layer numbers are shared with viewer.js and bake.cpp
 maps = {
     10: "friends.jpg",
-    11: "slava.jpg"
+    11: "courtyard.jpg"
     if slava
     else "damir.jpg"
     if damir
@@ -68,7 +68,7 @@ maps = {
     21: "referee.jpg",
     28: "zenit.jpg" if slava else "rubin.jpg" if damir else "city.jpg",
     29: "titan.jpg" if slava else "spartak.jpg" if damir else "zenit.jpg",
-    30: "rice.jpg" if damir else "naruto.jpg",
+    30: "ninja.jpg" if slava else "rice.jpg" if damir else "naruto.jpg",
     39: "bag.png",
 }
 
@@ -322,8 +322,8 @@ part = "Окно • пятый этаж"
 quad(
     white,
     (-3.25, 0.575, 1.87 if slava else 1.82 if damir else 1.75 if valera else 1.88),
-    (0, 4.62 if slava else 3.45, 0),
-    (0, 0, 2.38),
+    (0, 3.45, 0),
+    (0, 0, 2.56 if slava else 2.38),
     11,
 )
 for y in [-0.95, 2.1, -0.28, 1.66]:
@@ -954,7 +954,7 @@ if private:
 
     entry_posters = "Постеры • Рубин и Спартак"
     posters = (
-        [(28, 0.76, 1.13, 1.13), (29, -0.68, 0.93, 1.315)]
+        [(28, 1.40, 1.10, 1.10), (29, 0, 0.93, 1.315), (30, -1.315, 0.93, 1.315)]
         if slava
         else [
             (28, 0.49, 1.26, 0.916),
@@ -971,7 +971,7 @@ if private:
     for k, y, w, h in posters:
         part = "Постеры • Манчестер Сити, Зенит, Наруто"
         if slava:
-            part = "Постеры • Зенит и Атака титанов"
+            part = "Постеры • Зенит, Атака титанов и Наруто"
         elif damir:
             part = "Постер • Деклан Райс" if k == 30 else entry_posters
         z = 1.76

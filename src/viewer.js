@@ -26,9 +26,9 @@ const galleries = [
   [],
   ["city", "zenit", "naruto"],
   ["rubin", "spartak", "rice"],
-  ["zenit", "titan"],
+  ["zenit", "titan", "ninja"],
 ];
-const viewsOutside = ["landscape", "valera", "damir", "slava"];
+const viewsOutside = ["landscape", "valera", "damir", "courtyard"];
 const maps = [
   "friends.jpg",
   "landscape.jpg",
@@ -45,7 +45,7 @@ const maps = [
   "valera.jpg",
   "damir.jpg",
   "bag.png",
-  "slava.jpg",
+  "courtyard.jpg",
   ...new Set(galleries.flat().map((name) => name + ".jpg")),
 ];
 const vertexShader = `
@@ -441,7 +441,7 @@ function pose(i) {
     // Slava's table, record player, prints, window, and individual dishes.
     [0, -17.14, 1.41, PI, -0.787, fit(0.48, 0.62)],
     [0.26, -16.31, 1.42, 0, -0.393, fit(0.69, 0.94)],
-    [-1.12, -17.80, 1.79, -PI / 2, -0.036, clamp((360 / PI) * Math.atan(0.786 / ratio), 62, 132)],
+    [-0.55, -17.70, 1.79, -PI / 2, -0.012, clamp((360 / PI) * Math.atan(0.89 / ratio), 48, 132)],
     [1.08, -18.275, 1.73, PI / 2, 0.055, fit(0.56, 0.81)],
     [0.235, -17.345, 1.234, PI, -0.81, fit(0.5, 0.427)],
     [-0.235, -17.345, 1.25, PI, -0.764, fit(0.5, 0.415)],
@@ -869,7 +869,8 @@ function show(type, id) {
       landscape: "Вид из окна",
       valera: "Вид из окна Валеры",
       damir: "Вид из окна Дамира",
-      slava: "Вид из окна Славы • Улан-Удэ",
+      courtyard: "Вид из окна Славы • Двор у Титана",
+      ninja: "Наруто • Японская афиша 2017 года",
       titan: "Атака титанов • Финальный сезон",
       rubin: "Рубин Казань",
       spartak: "Спартак Москва",
@@ -1171,7 +1172,7 @@ async function start() {
     geometryBytes("room.bin?v=13"),
     geometryBytes("valera.bin?v=13"),
     geometryBytes("damir.bin?v=16"),
-    geometryBytes("slava.bin?v=17"),
+    geometryBytes("slava.bin?v=18"),
     ...maps.map(async (name) => {
       const t = await loader.loadAsync("art/" + name);
       if (name === "wood.jpg") t.wrapS = t.wrapT = T.RepeatWrapping;
