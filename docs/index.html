@@ -13,7 +13,7 @@
       content="Четыре портрета, две банки и один чек. Загляни в комнату корешей."
     />
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="room.css?v=9" />
+    <link rel="stylesheet" href="room.css?v=10" />
   </head>
   <body>
     <canvas
@@ -102,12 +102,13 @@
     <button id="read" hidden>Читать</button>
     <dialog id="reader" aria-label="Летопись корешей">
       <button class="put-back" aria-label="Вернуть на полку">×</button>
-      <div class="volume"></div>
+      <div class="volume"><div class="binding"></div></div>
       <div class="book-controls">
         <button class="previous" aria-label="Назад">‹</button>
         <output aria-live="polite"></output>
         <button class="next" aria-label="Далее">›</button>
       </div>
+      <small class="zoom-hint">Удерживайте страницу, чтобы увеличить</small>
     </dialog>
     <div id="track" role="status" hidden>
       <span></span>
@@ -152,6 +153,6 @@
       <div>Комната корешей</div>
       <progress max="14" value="0"></progress>
     </div>
-    <script defer src="room.js?v=9"></script>
+    <script defer src="room.js?v=10"></script>
   </body>
 </html>

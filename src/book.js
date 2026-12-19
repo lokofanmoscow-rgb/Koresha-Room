@@ -68,13 +68,27 @@ const spreads = [[0], [1]];
 for (let n = 2; n < contents.length; n += 2)
   spreads.push(n + 1 < contents.length ? [n, n + 1] : [n]);
 
-let index, busy, start, returnBook;
+const binding = volume.querySelector(".binding");
+const lining = document.createElement("div");
+lining.className = "lining left";
+lining.setAttribute("aria-hidden", "true");
+lining.append(document.querySelector("h1 .mark").cloneNode(true));
+leaves.forEach((leaf, n) =>
+  leaf.classList.add(n && n % 2 === 0 ? "left" : "right"),
+);
+
+let index, busy, gesture, returnBook;
+function sides(i) {
+  const [first, second] = spreads[i];
+  if (!i) return [null, leaves[0]];
+  return second ? [leaves[first], leaves[second]] : [lining, leaves[first]];
+}
 function paint(i) {
   index = i;
   const pages = spreads[i];
-  volume.dataset.layout =
-    i === 0 ? "cover" : pages.length === 1 ? "single" : "pair";
-  volume.replaceChildren(...pages.map((n) => leaves[n]));
+  volume.dataset.layout = i ? "open" : "cover";
+  binding.style.transform = "";
+  binding.replaceChildren(...sides(i).filter(Boolean));
   previous.disabled = !i;
   next.setAttribute(
     "aria-label",
@@ -84,46 +98,87 @@ function paint(i) {
     ? pages.join(" – ") + " / " + (contents.length - 1)
     : "Обложка";
 }
-function move(el, from, to, duration) {
-  if (reduced.matches || !el.animate) return Promise.resolve();
-  return el
-    .animate([{ transform: from }, { transform: to }], {
-      duration,
-      easing: "ease-in-out",
-      fill: "forwards",
-    })
-    .finished.then((animation) => animation.cancel());
+
+function move(from, to, duration) {
+  if (reduced.matches || !volume.animate) return Promise.resolve();
+  return volume.animate([{ transform: from }, { transform: to }], {
+    duration,
+    easing: "ease-in-out",
+  }).finished;
 }
 function shelf() {
   const box = document.querySelector("#read").getBoundingClientRect();
   return `translate(${box.left + box.width / 2 - innerWidth / 2}px,${box.top - innerHeight / 2}px) rotateY(76deg) scale(.12)`;
 }
-async function turn(step) {
-  if (busy || index + step < 0) return;
+
+// A sheet has two printed faces. Keep the two stationary pages behind it
+// throughout the turn, including when a drag reverses halfway through.
+function lift(dest) {
+  const from = Math.min(index, dest),
+    to = Math.max(index, dest);
+  const [left, front] = sides(from);
+  const [back, right] = sides(to);
+  const sheet = document.createElement("div");
+  sheet.className = "sheet";
+  sheet.append(front, back);
+  const shade = document.createElement("div");
+  shade.className = "page-shadow";
+  binding.replaceChildren(...[left, right, shade, sheet].filter(Boolean));
+  const opening = from === 0;
+  return (progress) => {
+    const t = dest > index ? progress : 1 - progress;
+    const rise = Math.sin(t * Math.PI);
+    const bend = opening ? 0 : rise;
+    // The stiff front board moves the spine from the centre of the closed
+    // cover to the centre of the open spread. Paper bows along its free edge.
+    if (opening) binding.style.transform = `translateX(${-25 * (1 - t)}%)`;
+    sheet.style.transform = `rotateY(${-180 * t}deg) skewY(${-2 * bend}deg)`;
+    sheet.style.setProperty("--bow", 4 * bend + "%");
+    sheet.style.setProperty("--shade", rise);
+    shade.style.opacity = opening && t > 0.5 ? 0 : rise * 0.55;
+    const cast = Math.cos(t * Math.PI) * (1 + 0.55 * rise);
+    shade.style.transform = `scaleX(${Math.max(-1, Math.min(1, cast))})`;
+  };
+}
+function settle(render, from, to, duration) {
+  if (reduced.matches || from === to) return Promise.resolve();
+  return new Promise((resolve) => {
+    const start = performance.now();
+    function frame(now) {
+      const t = Math.max(0, Math.min(1, (now - start) / duration));
+      render(from + (to - from) * t * t * (3 - 2 * t));
+      if (t < 1) requestAnimationFrame(frame);
+      else resolve();
+    }
+    requestAnimationFrame(frame);
+  });
+}
+async function turn(step, drag) {
+  if (busy || gesture || index + step < 0) return;
   if (index + step === spreads.length) return close();
   busy = true;
   const dest = index + step;
-  // Turn the outgoing face around the binding, then reveal the reverse side.
-  const face = step > 0 ? volume.lastElementChild : volume.firstElementChild;
-  face.style.transformOrigin = step > 0 ? "left" : "right";
-  await move(face, "none", `rotateY(${-87 * step}deg)`, 155);
+  if (!reduced.matches) {
+    const start = drag?.progress ?? 0;
+    const render = drag?.render ?? lift(dest);
+    render(start);
+    await settle(render, start, step ? 1 : 0, step ? 420 - start * 260 : 170);
+  }
   paint(dest);
-  const reverse = step > 0 ? volume.firstElementChild : volume.lastElementChild;
-  reverse.style.transformOrigin = step > 0 ? "right" : "left";
-  await move(reverse, `rotateY(${87 * step}deg)`, "none", 155);
   busy = false;
 }
 async function close() {
   if (busy) return;
+  cancelGesture();
   busy = true;
-  if (index) {
-    await move(volume, "none", "rotateY(87deg)", 160);
+  if (index && !reduced.matches) {
+    const render = lift(0);
+    render(0);
+    await settle(render, 0, 1, 420);
     paint(0);
-    await move(volume, "rotateY(-87deg)", "none", 135);
   }
-  await move(volume, "none", shelf(), 285);
+  await move("none", shelf(), 285);
   reader.close();
-  start = null;
   returnBook();
   busy = false;
 }
@@ -133,9 +188,10 @@ export async function openBook(onReturn) {
   busy = true;
   paint(0);
   reader.showModal();
-  await move(volume, shelf(), "none", 300);
+  await move(shelf(), "none", 300);
   busy = false;
 }
+
 previous.onclick = () => turn(-1);
 next.onclick = () => turn(1);
 reader.querySelector(".put-back").onclick = close;
@@ -149,21 +205,76 @@ reader.onkeydown = (e) => {
     turn(e.key === "ArrowRight" ? 1 : -1);
   }
 };
+function cancelGesture() {
+  if (!gesture) return;
+  clearTimeout(gesture.timer);
+  gesture.zoom?.classList.remove("magnified");
+  if (gesture.render) paint(index);
+  gesture = null;
+}
+reader.oncontextmenu = (e) => e.preventDefault();
 reader.onpointerdown = (e) => {
-  if (!e.isPrimary || e.target.closest("button")) return;
-  start = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  if (busy || !e.isPrimary || e.button !== 0 || e.target.closest("button"))
+    return;
+  const leaf = e.target.closest(".leaf");
+  const g = {
+    id: e.pointerId,
+    x: e.clientX,
+    y: e.clientY,
+    width: volume.clientWidth / 2,
+  };
+  gesture = g;
   reader.setPointerCapture(e.pointerId);
+  if (!leaf || !index) return;
+  g.timer = setTimeout(() => {
+    const scale = Math.min(
+      1.95,
+      (innerWidth - 24) / leaf.offsetWidth,
+      (innerHeight - 36) / leaf.offsetHeight,
+    );
+    if (scale <= 1.05) return;
+    g.zoom = leaf;
+    const rect = leaf.getBoundingClientRect();
+    leaf.style.setProperty(
+      "--shift",
+      (innerHeight - rect.height) / 2 - rect.top + "px",
+    );
+    leaf.style.setProperty("--scale", scale);
+    leaf.classList.add("magnified");
+  }, 350);
 };
-reader.onpointercancel = () => (start = null);
+reader.onpointermove = (e) => {
+  const g = gesture;
+  if (g?.id !== e.pointerId || g.zoom) return;
+  const dx = e.clientX - g.x,
+    dy = e.clientY - g.y;
+  if (Math.hypot(dx, dy) > 8) clearTimeout(g.timer);
+  if (reduced.matches) return;
+  if (!g.render) {
+    if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy)) return;
+    g.step = dx < 0 ? 1 : -1;
+    if (!spreads[index + g.step]) return;
+    g.render = lift(index + g.step);
+  }
+  g.progress = Math.max(0, Math.min(1, (-dx * g.step) / (1.45 * g.width)));
+  g.render(g.progress);
+};
+reader.onpointercancel = cancelGesture;
+reader.onlostpointercapture = cancelGesture;
 reader.onpointerup = (e) => {
-  if (start?.id !== e.pointerId) return;
-  const dx = e.clientX - start.x,
-    dy = e.clientY - start.y;
-  start = null;
-  if (Math.abs(dx) > 30 && Math.abs(dx) > Math.abs(dy)) turn(dx < 0 ? 1 : -1);
-  else if (Math.hypot(dx, dy) < 10) {
+  const g = gesture;
+  if (g?.id !== e.pointerId) return;
+  if (g.zoom) return cancelGesture();
+  clearTimeout(g.timer);
+  gesture = null;
+  const dx = e.clientX - g.x,
+    dy = e.clientY - g.y;
+  const swipe = Math.abs(dx) > 30 && Math.abs(dx) > Math.abs(dy);
+  if (g.render) return turn(swipe && dx * g.step < 0 ? g.step : 0, g);
+  if (swipe) return turn(dx < 0 ? 1 : -1);
+  if (Math.hypot(dx, dy) < 10) {
     const rect = volume.getBoundingClientRect();
     if (e.clientY >= rect.top && e.clientY <= rect.bottom)
-      turn(index >= 2 && e.clientX < innerWidth / 2 ? -1 : 1);
+      turn(index && e.clientX < innerWidth / 2 ? -1 : 1);
   }
 };
