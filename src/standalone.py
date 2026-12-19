@@ -16,11 +16,11 @@ source = Path("src/viewer.js").read_text()
 for expression in [
     '"art/" + type + ".jpg"',
     '"art/" + name',
-    '"room.bin?v=11"',
-    '"valera.bin?v=11"',
+    '"room.bin?v=12"',
+    '"valera.bin?v=12"',
 ]:
     assert expression in source
-    key = expression.replace("?v=11", "")
+    key = expression.replace("?v=12", "")
     source = source.replace(expression, f"files[{key}]")
 js = subprocess.check_output(
     ["../node_modules/.bin/esbuild", "--bundle", "--target=es2020", "--minify"],
@@ -32,7 +32,7 @@ html = (
     (docs / "index.html")
     .read_text()
     .replace(
-        '<link rel="stylesheet" href="room.css?v=11" />', "<style>" + css + "</style>"
+        '<link rel="stylesheet" href="room.css?v=12" />', "<style>" + css + "</style>"
     )
 )
 code = (
@@ -42,7 +42,7 @@ code = (
     + js
 )
 html = html.replace(
-    '<script defer src="room.js?v=11"></script>', "<script>" + code + "</script>"
+    '<script defer src="room.js?v=12"></script>', "<script>" + code + "</script>"
 )
 (build / "Koresha-Room.html").write_text(
     html + "<!--" + (docs / "credits.txt").read_text() + "-->"

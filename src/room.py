@@ -15,6 +15,7 @@ sc = bpy.context.scene
 valera = "--valera" in sys.argv
 sc.name = "Комната Валеры" if valera else "Комната корешей"
 door_x = 1.54 if valera else -1.54
+next_door = 2.21 if valera else None
 sc.render.engine = "CYCLES"
 sc.cycles.samples = 24
 sc.render.resolution_x = 1440
@@ -39,6 +40,9 @@ maps = {
     19: "wood.jpg",
     20: "poster.jpg",
     21: "referee.jpg",
+    28: "city.jpg",
+    29: "zenit.jpg",
+    30: "naruto.jpg",
 }
 
 
@@ -54,6 +58,8 @@ def mat(col, k):
         if k in (2, 3, 23):
             bs.inputs["Metallic"].default_value = 0.73
         bs.inputs["Roughness"].default_value = 0.29 if k in (1, 2, 3, 19) else 0.68
+        if k >= 31:
+            bs.inputs["Roughness"].default_value = 0.41 if k == 31 else 0.32
         if k in maps:
             t = m.node_tree.nodes.new("ShaderNodeTexImage")
             t.image = bpy.data.images.load(
@@ -205,8 +211,11 @@ quad("b57344", (0, 0, 0), (6.1, 0, 0), (0, 5.9, 0), 6, 0.044)
 quad("eadcc6", (0, 0, 3.25), (6.1, 0, 0), (0, -5.9, 0), 0, 0.085)
 for j in [-1, 1]:
     # The two rooms meet at a real opening, including in the low wall panels.
+    opening = door_x if j == -1 else next_door
     spans = (
-        [(-3.05, 3.05)] if j == 1 else [(-3.05, door_x - 0.61), (door_x + 0.61, 3.05)]
+        [(-3.05, 3.05)]
+        if opening is None
+        else [(-3.05, opening - 0.61), (opening + 0.61, 3.05)]
     )
     for lo, hi in spans:
         quad(
@@ -217,8 +226,8 @@ for j in [-1, 1]:
             0,
             0.037,
         )
-    if j == -1:
-        quad(teal, (door_x, -2.95, 2.795), (-1.22, 0, 0), (0, 0, 0.91), 0, 0.04)
+    if opening is not None:
+        quad(teal, (opening, j * 2.95, 2.795), (j * 1.22, 0, 0), (0, 0, 0.91), 0, 0.04)
     for z, h, d, c in [
         (0.41, 0.82, 0.04, trim),
         (0.09, 0.18, 0.09, dark),
@@ -243,7 +252,7 @@ for j in [-1, 1]:
             )
         box(c, j * (3.05 - d / 2), 0, z, d, 5.9, h, int(c == oak), 0.085)
     for i in range(-5, 6):
-        if j == -1 and abs(0.54 * i - door_x) < 0.87:
+        if opening is not None and abs(0.54 * i - opening) < 0.87:
             continue
         frame(0.54 * i, j * 2.889, 0.49, 0.5, 0.5, 0.022, "36605b", 0)
     for i in range(-5, 6):
@@ -414,7 +423,7 @@ for j in [-1, 1]:
             5,
         )
 part = "Дубовый стол"
-ty = -0.48
+ty = 0.07 if valera else -0.48
 cyl(ink, 0, ty, 0.058, 0.414, 0.075, 2, 0.361, 64, 0.058)
 ring(gold, 0, ty, 0.082, 0.376, 0.01, 2)
 cyl(dark, 0, ty, 0.37, 0.163, 0.61, 1, 0.112, 48, 0.048)
@@ -534,7 +543,8 @@ def lamp(x, y):
         ring(brass, x, y, z, r, 0.009, 2)
 
 
-lamp(2.319, 2.31)
+lamp_xy = (-2.28, -2.16) if valera else (2.319, 2.31)
+lamp(*lamp_xy)
 part = "Фикус"
 
 
@@ -827,6 +837,7 @@ if valera:
         "Окно • пятый этаж",
         "Галерея",
         "Ковёр",
+        "Дубовый стол",
         "Люстра",
         "Торшер",
         "Фикус",
@@ -842,7 +853,61 @@ if valera:
         global part
         part = name
 
+    from display import build_display
+
     build(box, grid, select_part)
+    build_display(grid, select_part, ty)
+
+    # A second, static leaf in its own opening. Keep layers 22/23 for the shared hinge.
+    for (name, c, k), patches in list(groups.items()):
+        if name not in ("Наличники", "Дверь"):
+            continue
+        key = ("Дверь • следующая комната", c, {22: 1, 23: 2}.get(k, k))
+        for p, n, uv, f in patches:
+            pts = p * (-1, -1, 1) + (door_x + next_door, 0, 0)
+            groups.setdefault(key, []).append((pts, n * (-1, -1, 1), uv, f))
+
+    part = "Постеры • Манчестер Сити, Зенит, Наруто"
+    for k, y, w, h in [
+        (28, 1.52, 1.12, 1.12),
+        (29, 0.08, 1.12, 1.12),
+        (30, -1.5, 1.44, 1.08),
+    ]:
+        z = 1.76
+        box(dark, 3.012, y, z, 0.074, w + 0.115, h + 0.115, 1, 0.04)
+        quad(white, (2.969, y, z), (0, -w, 0), (0, 0, h), k, 0.035)
+        for t, offset, c, layer, fx in [
+            (0.041, 0.032, oak, 1, 2.964),
+            (0.01, 0.052, gold, 2, 2.949),
+            (0.011, 0.005, brass, 2, 2.958),
+        ]:
+            for side in [-1, 1]:
+                box(
+                    c,
+                    fx,
+                    y + side * (w / 2 + offset),
+                    z,
+                    0.024,
+                    t,
+                    h + 2 * offset + t,
+                    layer,
+                    0.04,
+                )
+                box(
+                    c,
+                    fx,
+                    y,
+                    z + side * (h / 2 + offset),
+                    0.024,
+                    w + 2 * offset - t,
+                    t,
+                    layer,
+                    0.04,
+                )
+        rod(brass, (3.05, y, 2.56), (2.79, y, 2.56), 0.017, 2)
+        rod(gold, (2.79, y - 0.31, 2.56), (2.79, y + 0.31, 2.56), 0.037, 2)
+        box(ivory, 2.796, y, 2.527, 0.036, 0.56, 0.014, 4)
+
 
 # Build editable Blender objects and pass identical mesh data to the offline light baker.
 verts = []
@@ -904,10 +969,19 @@ def light(name, pt, color, watts, size, target=None):
 
 light("Дневной свет", (-2.68, 0.54, 2.18), (1, 0.88, 0.72), 392, 2.3, (0, 1, 0.8))
 light("Мягкий свет", (0.25, -1, 3), (1, 0.77, 0.57), 172, 3, (0, 0, 0.4))
-light("Торшер", (2.25, 2.14, 1.43), (1, 0.53, 0.22), 36, 0.31)
+light(
+    "Торшер",
+    (*lamp_xy, 1.43) if valera else (2.25, 2.14, 1.43),
+    (1, 0.53, 0.22),
+    36,
+    0.31,
+)
 for x in [-1.19] if valera else [-1.74, -0.58, 0.58, 1.74]:
     light("Галерея", (x, 2.51, 2.94), (1, 0.78, 0.51), 12, 0.44, (x, 2.91, 1.79))
 if valera:
+    for y in [1.52, 0.08, -1.5]:
+        light("Постер", (2.75, y, 2.5), (1, 0.87, 0.69), 8, 0.57, (3, y, 1.7))
+    light("Миниатюры", (0, -0.8, 2.2), (1, 0.95, 0.9), 24, 1.15, (0, ty, 0.97))
     light("Витрина", (0.55, 1.46, 2.6), (1, 0.94, 0.86), 65, 1.95, (0.55, 2.7, 1.38))
 cam = bpy.data.objects.new("Вход", bpy.data.cameras.new("Камера"))
 cam.location = (0.51, -2.46, 1.40)

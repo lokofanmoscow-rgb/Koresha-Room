@@ -23,6 +23,7 @@ let renderer,
   dirty = true,
   lastTime = 0;
 let x, y, z, yaw, pitch, fov;
+const prints = ["city", "zenit", "naruto"];
 const maps = [
   "friends.jpg",
   "landscape.jpg",
@@ -37,6 +38,7 @@ const maps = [
   "poster.jpg",
   "referee.jpg",
   "valera.jpg",
+  ...prints.map((name) => name + ".jpg"),
 ];
 const vertexShader = `
  attribute vec3 tint, light;
@@ -63,7 +65,7 @@ const fragmentShader = `
   vec3 col=C;
   float speck=hash(floor(gl_FragCoord.xy))-.5;
   float grain=.027;
-  #if K >= 10 && K <= 21
+  #if (K >= 10 && K <= 21) || (K >= 28 && K <= 30)
     col=texture2D(pic,U).rgb;
   #endif
   #if K==11
@@ -112,6 +114,17 @@ const fragmentShader = `
    float spec=pow(max(0.,dot(r,key)),26.)+.55*pow(max(0.,dot(r,normalize(vec3(.85,.12,.43)))),16.);
    highlight=(.33*spec+.10*fres)*light;
    grain=.012;
+  #endif
+  #if K==31
+    // Broad window reflection in the satin finish of the black rubber.
+    float softbox=pow(max(0.,dot(r,normalize(vec3(.4,.45,.82)))),9.);
+    highlight=light*(.146*softbox+.067*fres+.07*smoothstep(.72,.99,r.x));
+    grain=.014;
+  #endif
+  #if K==32
+    float gloss=pow(max(0.,dot(r,normalize(vec3(.48,.6,.74)))),36.);
+    highlight=light*(.075*gloss+.032*fres);
+    grain=.009;
   #endif
   #if K==12
    highlight=vec3(.15)*pow(max(0.,dot(r.xy,normalize(vec2(-.82,-.6)))),12.);
@@ -185,7 +198,14 @@ function decode(bytes, textures) {
           defines: { K: k },
           side: T.DoubleSide,
           uniforms: {
-            pic: { value: k <= 21 ? textures[k - 10] || null : null },
+            pic: {
+              value:
+                k >= 28 && k <= 30
+                  ? textures[maps.length - prints.length + k - 28]
+                  : k <= 21
+                    ? textures[k - 10] || null
+                    : null,
+            },
             wood: { value: textures[9] },
           },
         }),
@@ -223,9 +243,12 @@ function setPose(a) {
   [x, y, z, yaw, pitch, fov] = a;
   dirty = true;
 }
+const tableY = -5.97;
 function pose(i) {
   const ratio = innerWidth / innerHeight;
   const thin = ratio < 0.86;
+  const fit = (h, w) =>
+    clamp((360 / PI) * Math.atan(max(h, w / ratio)), 30, 115);
   // 0–4 are menu views. Views 8–12 face the entrance, collection,
   // selected shelf, return door and main room after the return trip.
   const poses = [
@@ -265,15 +288,8 @@ function pose(i) {
     [1.01, 0.41, 1.65, PI, -0.07, thin ? clamp(46 / ratio, 76, 110) : 50],
     [-1.54, -1.57, 1.49, PI, -0.18, thin ? 88 : 67],
     thin
-      ? [
-          -0.55,
-          -4.7,
-          1.48,
-          PI - 0.166,
-          -0.055,
-          clamp((360 / PI) * Math.atan(0.49 / ratio), 78, 109),
-        ]
-      : [-1.89, -4.41, 1.52, PI - 0.54, -0.055, clamp(107 / ratio, 56, 83)],
+      ? [0.288, -4.41, 1.55, PI + 0.18, -0.223, fit(0.79, 0.57)]
+      : [-1.34, -4.15, 1.48, PI - 0.302, -0.189, fit(0.544, 0.852)],
     [
       -0.55 - focusBay,
       -7.46,
@@ -284,6 +300,8 @@ function pose(i) {
     ],
     [-1.54, -4.33, 1.49, 0, -0.18, thin ? 88 : 67],
     [-1.51, -1.47, 1.48, 0.52, -0.08, thin ? 89 : 68],
+    // Gallery wall, available by direct link.
+    [1.32, -5.9, 1.78, -PI / 2, -0.062, fit(0.432, 0.593)],
   ];
   return poses[i];
 }
@@ -437,8 +455,14 @@ function walk(dt) {
   const speed = (dt * 1.65) / max(1, hypot(right, front));
   if (inValera) {
     x = clamp(x + speed * (right * cos(yaw) + front * sin(yaw)), -2.61, 2.5);
-    const back = x < -1.84 || x > 1.82 ? -7.76 : x < 0.61 ? -7.79 : -8.37;
+    const back = x > 1.82 ? -7.76 : x < -1.68 || x > 0.61 ? -8.37 : -7.79;
     y = clamp(y + speed * (front * cos(yaw) - right * sin(yaw)), back, -3.55);
+    const dist = hypot(x, y - tableY);
+    if (dist < 0.94) {
+      x *= 0.94 / max(dist, 0.0001);
+      y = tableY + (dist ? ((y - tableY) * 0.94) / dist : 0.94);
+    }
+    if (x > 1.82 && y > -4.16) y = -4.16;
     z += (1.46 - z) * dt * 4;
     return;
   }
@@ -581,9 +605,17 @@ function frame(t) {
     else if (anim) {
       const { from, dest, duration } = anim;
       const f = clamp((t - anim.t) / duration, 0, 1);
-      setPose(
-        dest.map((p, j) => from[j] + (p - from[j]) * f * f * (3 - 2 * f)),
-      );
+      const next = interpolate(from, dest, f);
+      if (inValera) {
+        // Keep the camera above the tabletop on the way to and from the lowest shelf.
+        const clearance = clamp(
+          (1.29 - hypot(next[0], next[1] - tableY)) / 0.55,
+          0,
+          1,
+        );
+        next[2] = max(next[2], 0.54 + 0.71 * clearance);
+      }
+      setPose(next);
       if (f === 1) anim = null;
     }
     if (!crossing) walk(dt);
@@ -608,6 +640,9 @@ function show(type, id) {
       receipt: "Чек из паба Моллис",
       landscape: "Вид из окна",
       valera: "Вид из окна Валеры",
+      city: "Манчестер Сити",
+      zenit: "Зенит",
+      naruto: "Наруто Узумаки",
       poster: "Афиша Макса Коржа в Стамбуле",
       referee: "Портрет футбольного судьи",
     }[type];
@@ -668,12 +703,21 @@ $("#full").onclick = () =>
     ? document.exitFullscreen()
     : document.documentElement.requestFullscreen();
 const ray = new T.Raycaster();
-function pick(a, b) {
-  if (crossing) return;
+// Table miniatures are scenery. Keep wheel zoom for the other exhibits.
+const miniatures = new T.Box3(
+  new T.Vector3(-0.51, tableY - 0.26, 0.8),
+  new T.Vector3(0.51, tableY + 0.11, 1.1),
+);
+function pointsAtMiniatures(a, b) {
   ray.setFromCamera(
     { x: (2 * a) / innerWidth - 1, y: 1 - (2 * b) / innerHeight },
     camera,
   );
+  // Don't select the turtle shelf through small gaps between the miniatures.
+  return inValera && ray.ray.intersectsBox(miniatures);
+}
+function pick(a, b) {
+  if (crossing || pointsAtMiniatures(a, b)) return;
   const hit = ray.intersectObjects(
     [inValera ? valeraRoom : room, hinge],
     true,
@@ -682,6 +726,7 @@ function pick(a, b) {
   const k = hit.object.material[hit.face.materialIndex].defines.K;
   if (k === 22 || k === 23) return useDoor();
   if (inValera) {
+    if (k >= 28 && k <= 30) return show(prints[k - 28]);
     if (k === 11) return show("valera");
     if (k === 10) return show("person", 0);
     if (
@@ -746,7 +791,8 @@ canvas.onclick = (e) => {
 };
 canvas.onpointercancel = () => (drag = null);
 canvas.onwheel = (e) => {
-  if (crossing) return;
+  if (crossing || (e.deltaY < 0 && pointsAtMiniatures(e.clientX, e.clientY)))
+    return;
   manual();
   fov = clamp(fov + e.deltaY * 0.03, 31, 96);
 };
@@ -858,8 +904,8 @@ async function start() {
   const done = () => $("#wait progress").value++;
   const [, data, extra, ...textures] = await Promise.all([
     prepareBook((name) => "art/" + name).then(done),
-    geometryBytes("room.bin?v=11"),
-    geometryBytes("valera.bin?v=11"),
+    geometryBytes("room.bin?v=12"),
+    geometryBytes("valera.bin?v=12"),
     ...maps.map(async (name) => {
       const t = await loader.loadAsync("art/" + name);
       if (name === "wood.jpg") t.wrapS = t.wrapT = T.RepeatWrapping;
@@ -876,9 +922,9 @@ async function start() {
   valeraRoom.rotation.z = PI;
   valeraRoom.position.y = -5.9;
   const requested = url.searchParams.get("view");
-  switchRoom(requested === "valera");
+  switchRoom(requested === "valera" || requested === "posters");
   if (requested === "door") view = 8;
-  if (inValera) view = 9;
+  if (inValera) view = requested === "posters" ? 13 : 9;
   if (url.searchParams.get("view") === "vinyl") view = 7;
   if (url.searchParams.get("view") === "book") view = 6;
   if (url.searchParams.get("view") === "referee") view = 5;
