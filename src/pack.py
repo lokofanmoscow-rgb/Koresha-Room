@@ -14,7 +14,13 @@ def diff(a):
 
 
 with gzip.open(
-    "docs/valera.bin" if "--valera" in sys.argv else "docs/room.bin", "wb", 6
+    "docs/damir.bin"
+    if "--damir" in sys.argv
+    else "docs/valera.bin"
+    if "--valera" in sys.argv
+    else "docs/room.bin",
+    "wb",
+    6,
 ) as f:
     f.write(struct.pack("<II", nv, nq))
     f.write(diff(np.rint(v[:, :3] * 9000).astype("<i2")))

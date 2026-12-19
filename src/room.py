@@ -13,9 +13,14 @@ random.seed(43)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
 valera = "--valera" in sys.argv
-sc.name = "Комната Валеры" if valera else "Комната корешей"
-door_x = 1.54 if valera else -1.54
-next_door = 2.21 if valera else None
+damir = "--damir" in sys.argv
+private = valera or damir
+sc.name = (
+    "Комната Дамира" if damir else "Комната Валеры" if valera else "Комната корешей"
+)
+door_x = 2.21 if damir else 1.54 if valera else -1.54
+next_door = 2.21 if private else None
+portraits = [-0.78] if damir else [-1.19] if valera else [-1.74, -0.58, 0.58, 1.74]
 sc.render.engine = "CYCLES"
 sc.cycles.samples = 24
 sc.render.resolution_x = 1440
@@ -29,7 +34,7 @@ tau = 2 * pi
 # Material layer numbers are shared with viewer.js and bake.cpp
 maps = {
     10: "friends.jpg",
-    11: "valera.jpg" if valera else "landscape.jpg",
+    11: "damir.jpg" if damir else "valera.jpg" if valera else "landscape.jpg",
     12: "can.jpg",
     13: "receipt.jpg",
     14: "mn.png",
@@ -40,9 +45,9 @@ maps = {
     19: "wood.jpg",
     20: "poster.jpg",
     21: "referee.jpg",
-    28: "city.jpg",
-    29: "zenit.jpg",
-    30: "naruto.jpg",
+    28: "rubin.jpg" if damir else "city.jpg",
+    29: "spartak.jpg" if damir else "zenit.jpg",
+    30: "arsenal.jpg" if damir else "naruto.jpg",
 }
 
 
@@ -55,11 +60,32 @@ def mat(col, k):
         c = [(v / 255.0) ** 2.2 for v in bytes.fromhex(col)] + [1.0]
         bs.inputs["Base Color"].default_value = c
         m.diffuse_color = c
-        if k in (2, 3, 23):
+        if k in (2, 3, 23, 38):
             bs.inputs["Metallic"].default_value = 0.73
         bs.inputs["Roughness"].default_value = 0.29 if k in (1, 2, 3, 19) else 0.68
-        if k >= 31:
+        if 31 <= k <= 35:
             bs.inputs["Roughness"].default_value = 0.41 if k == 31 else 0.32
+        if k == 33:
+            nodes = m.node_tree.nodes
+            noise = nodes.new("ShaderNodeTexNoise")
+            noise.inputs["Scale"].default_value = 15
+            noise.inputs["Detail"].default_value = 5
+            ramp = nodes.new("ShaderNodeValToRGB")
+            for stop, amount, shade in zip(
+                ramp.color_ramp.elements, [0.31, 0.68], [0.54, 1.31]
+            ):
+                stop.position = amount
+                stop.color = [min(1, x * shade) for x in c[:3]] + [1.0]
+            bump = nodes.new("ShaderNodeBump")
+            bump.inputs["Strength"].default_value = 0.18
+            bump.inputs["Distance"].default_value = 0.001
+            for source, socket, target, name in [
+                (noise, "Fac", ramp, "Fac"),
+                (noise, "Fac", bump, "Height"),
+                (ramp, "Color", bs, "Base Color"),
+                (bump, "Normal", bs, "Normal"),
+            ]:
+                m.node_tree.links.new(source.outputs[socket], target.inputs[name])
         if k in maps:
             t = m.node_tree.nodes.new("ShaderNodeTexImage")
             t.image = bpy.data.images.load(
@@ -191,8 +217,8 @@ oak = "925330"
 dark = "452618"
 ink = "191b1a"
 ivory = "fce9c7"
-teal = "3b536d" if valera else "285253"
-trim = "203446" if valera else "163637"
+teal = "366356" if damir else "3b536d" if valera else "285253"
+trim = "163f36" if damir else "203446" if valera else "163637"
 white = "ffffff"
 
 
@@ -258,7 +284,7 @@ for j in [-1, 1]:
     for i in range(-5, 6):
         box("335552", j * 2.99, 0.53 * i, 0.5, 0.035, 0.045, 0.58)
 quad(
-    teal if valera else "345856", (3.05, 0, 1.625), (0, -5.9, 0), (0, 0, 3.25), 0, 0.07
+    teal if private else "345856", (3.05, 0, 1.625), (0, -5.9, 0), (0, 0, 3.25), 0, 0.07
 )
 for y, dy, z, dz in [
     (-1.95, 2, 1.625, 3.25),
@@ -266,9 +292,15 @@ for y, dy, z, dz in [
     (0.575, 3.05, 0.44, 0.88),
     (0.575, 3.05, 3.065, 0.37),
 ]:
-    quad(teal if valera else "446660", (-3.05, y, z), (0, dy, 0), (0, 0, dz), 0, 0.065)
+    quad(teal if private else "446660", (-3.05, y, z), (0, dy, 0), (0, 0, dz), 0, 0.065)
 part = "Окно • пятый этаж"
-quad(white, (-3.25, 0.575, 1.75 if valera else 1.88), (0, 3.45, 0), (0, 0, 2.38), 11)
+quad(
+    white,
+    (-3.25, 0.575, 1.82 if damir else 1.75 if valera else 1.88),
+    (0, 3.45, 0),
+    (0, 0, 2.38),
+    11,
+)
 for y in [-0.95, 2.1, -0.28, 1.66]:
     box(ivory, -3.05, y, 1.88, 0.21, 0.08, 2.09, 0, 0.06)
     box("b89b72", -2.94, y, 1.88, 0.026, 0.021, 2.05)
@@ -296,12 +328,12 @@ for j in [-1, 1]:
         ],
         axis=2,
     )
-    grid("ad6942" if valera else "a96a36", p[:, ::-j], 5)
+    grid("842d42" if damir else "ad6942" if valera else "a96a36", p[:, ::-j], 5)
     for i in range(7):
         y = 0.575 + j * (1.9 - i * 0.113)
         ring(brass, -2.76, y, 2.99, 0.039, 0.006, 2, 16, True)
 part = "Галерея"
-for i, x in enumerate([-1.19] if valera else [-1.74, -0.58, 0.58, 1.74]):
+for i, x in enumerate(portraits, start=int(damir)):
     z = 1.69
     box(dark, x, 2.904, z, 0.731, 0.08, 1.52, 1, 0.047)
     frame(x, 2.852, z, 0.73, 1.52, 0.045, oak, 1)
@@ -320,7 +352,7 @@ for i, x in enumerate([-1.19] if valera else [-1.74, -0.58, 0.58, 1.74]):
         0.031,
         (i * 0.25 + 0.0009, 0, 0.2482, 1),
     )
-    if valera:
+    if private:
         rod(gold, (x, 2.95, 2.58), (x, 2.62, 2.58), 0.018, 2)
         rod(gold, (x - 0.26, 2.62, 2.58), (x + 0.26, 2.62, 2.58), 0.043, 2)
         box("ffd799", x, 2.61, 2.54, 0.48, 0.03, 0.01, 4)
@@ -423,7 +455,7 @@ for j in [-1, 1]:
             5,
         )
 part = "Дубовый стол"
-ty = 0.07 if valera else -0.48
+ty = 0.07 if private else -0.48
 cyl(ink, 0, ty, 0.058, 0.414, 0.075, 2, 0.361, 64, 0.058)
 ring(gold, 0, ty, 0.082, 0.376, 0.01, 2)
 cyl(dark, 0, ty, 0.37, 0.163, 0.61, 1, 0.112, 48, 0.048)
@@ -458,12 +490,11 @@ grid(
 )
 part = "Krombacher Pils"
 silver = "e5e2d9"
-for x, y, turn in [(-0.239, -0.604, 0.15), (0.009, -0.439, -0.2)]:
-    cyl("563421", x, y, 0.806, 0.091, 0.007, 1, m=48, step=0.016)
-    ring("ba9660", x, y, 0.81, 0.083, 0.002, 2)
+
+
+def krombacher(x, y, base, turn):
     # Shoulder and rolled aluminium rims. Front label projection, repeated on the back.
     r = 0.052
-    base = 0.811
     profile = [
         (0, 0.74),
         (0.012, 0.814),
@@ -507,6 +538,13 @@ for x, y, turn in [(-0.239, -0.604, 0.15), (0.009, -0.439, -0.2)]:
     soft("f0ede8", x, y + 0.006, top - 0.0006, 0.019, 0.037, 0.003, 3, 0.68, m=26)
     soft("665f55", x, y + 0.013, top + 0.001, 0.011, 0.012, 0.0012, 3, 1, m=18)
     cyl(silver, x, y, top + 0.001, 0.0035, 0.002, 3)
+
+
+if not private:
+    for x, y, turn in [(-0.239, -0.604, 0.15), (0.009, -0.439, -0.2)]:
+        cyl("563421", x, y, 0.806, 0.091, 0.007, 1, m=48, step=0.016)
+        ring("ba9660", x, y, 0.81, 0.083, 0.002, 2)
+        krombacher(x, y, 0.811, turn)
 part = "Чек"
 u, v = np.meshgrid(np.linspace(0, 1, 17), np.linspace(0, 1, 38))
 a = (u - 0.5) * 0.167
@@ -543,7 +581,7 @@ def lamp(x, y):
         ring(brass, x, y, z, r, 0.009, 2)
 
 
-lamp_xy = (-2.28, -2.16) if valera else (2.319, 2.31)
+lamp_xy = (-2.28, -2.16) if private else (2.319, 2.31)
 lamp(*lamp_xy)
 part = "Фикус"
 
@@ -586,7 +624,7 @@ def plant(x, y, z, s):
 
 
 plant(-2.282, 2.248, 0.012, 1.13)
-if not valera:
+if not private:
     plant(-2.344, -2.262, 0.012, 1.42)
 part = "Портрет судьи"
 # The left bay on the east wall, viewed from the room. Screen right is -Y.
@@ -831,7 +869,7 @@ for i in range(8):
     soft("ffe1a0", x, y - 0.52, 3.032, 0.178, 0.178, 0.198, 4, 0.93, m=20)
     if i % 2 == 0:
         rod(gold, (0, -0.52, 3.17), (x, y - 0.52, 2.913), 0.006, 2)
-if valera:
+if private:
     shared = {
         "Стены и карнизы",
         "Окно • пятый этаж",
@@ -847,32 +885,51 @@ if valera:
     groups = {key: items for key, items in groups.items() if key[0] in shared}
     # Collection uses the same modelling helpers and export pipeline.
     sys.path.insert(0, str(R / "src"))
-    from collection import build
 
     def select_part(name):
         global part
         part = name
 
-    from display import build_display
+    if damir:
+        from damir import build_cabinet, build_dish
 
-    build(box, grid, select_part)
-    build_display(grid, select_part, ty)
+        build_cabinet(select_part, box, cyl, rod, soft, frame, grid, krombacher)
+        build_dish(select_part, grid, soft, ty)
+    else:
+        from collection import build
+        from display import build_display
 
-    # A second, static leaf in its own opening. Keep layers 22/23 for the shared hinge.
+        build(box, grid, select_part)
+        build_display(grid, select_part, ty)
+
+    # The north door of one room is shared with the next room's south entrance.
     for (name, c, k), patches in list(groups.items()):
         if name not in ("Наличники", "Дверь"):
             continue
-        key = ("Дверь • следующая комната", c, {22: 1, 23: 2}.get(k, k))
+        key = (
+            "Дверь • следующая комната",
+            c,
+            k if valera else {22: 1, 23: 2}.get(k, k),
+        )
         for p, n, uv, f in patches:
             pts = p * (-1, -1, 1) + (door_x + next_door, 0, 0)
             groups.setdefault(key, []).append((pts, n * (-1, -1, 1), uv, f))
 
-    part = "Постеры • Манчестер Сити, Зенит, Наруто"
-    for k, y, w, h in [
-        (28, 1.52, 1.12, 1.12),
-        (29, 0.08, 1.12, 1.12),
-        (30, -1.5, 1.44, 1.08),
-    ]:
+    part = (
+        "Постеры • Рубин, Спартак, Арсенал"
+        if damir
+        else "Постеры • Манчестер Сити, Зенит, Наруто"
+    )
+    posters = (
+        [(28, 1.52, 1.26, 0.916), (29, 0.018, 1.35, 0.844), (30, -1.47, 0.968, 1.14)]
+        if damir
+        else [
+            (28, 1.52, 1.12, 1.12),
+            (29, 0.08, 1.12, 1.12),
+            (30, -1.5, 1.44, 1.08),
+        ]
+    )
+    for k, y, w, h in posters:
         z = 1.76
         box(dark, 3.012, y, z, 0.074, w + 0.115, h + 0.115, 1, 0.04)
         quad(white, (2.969, y, z), (0, -w, 0), (0, 0, h), k, 0.035)
@@ -930,10 +987,10 @@ for (label, c, k), items in sorted(groups.items(), key=lambda item: item[0][2]):
     me.normals_split_custom_set_from_vertices(n.tolist())
     ob = bpy.data.objects.new(label, me)
     ob.data.materials.append(mat(c, k))
-    if k == 8:
+    if k in (8, 37, 38):
         ob.visible_shadow = False
     sc.collection.objects.link(ob)
-    if valera and label == "Дверь":
+    if private and label == "Дверь":
         continue  # The browser shares one moving door between the two spaces.
     a = np.empty((len(p), 12), dtype="f")
     a[:, :3] = p
@@ -971,18 +1028,31 @@ light("Дневной свет", (-2.68, 0.54, 2.18), (1, 0.88, 0.72), 392, 2.3,
 light("Мягкий свет", (0.25, -1, 3), (1, 0.77, 0.57), 172, 3, (0, 0, 0.4))
 light(
     "Торшер",
-    (*lamp_xy, 1.43) if valera else (2.25, 2.14, 1.43),
+    (*lamp_xy, 1.43) if private else (2.25, 2.14, 1.43),
     (1, 0.53, 0.22),
     36,
     0.31,
 )
-for x in [-1.19] if valera else [-1.74, -0.58, 0.58, 1.74]:
+for x in portraits:
     light("Галерея", (x, 2.51, 2.94), (1, 0.78, 0.51), 12, 0.44, (x, 2.91, 1.79))
-if valera:
-    for y in [1.52, 0.08, -1.5]:
+if private:
+    for _, y, _, _ in posters:
         light("Постер", (2.75, y, 2.5), (1, 0.87, 0.69), 8, 0.57, (3, y, 1.7))
-    light("Миниатюры", (0, -0.8, 2.2), (1, 0.95, 0.9), 24, 1.15, (0, ty, 0.97))
-    light("Витрина", (0.55, 1.46, 2.6), (1, 0.94, 0.86), 65, 1.95, (0.55, 2.7, 1.38))
+    light("Стол", (0, -0.8, 2.2), (1, 0.95, 0.9), 24, 1.15, (0, ty, 0.97))
+    if damir:
+        for z in [0.66, 1.04, 1.42]:
+            light(
+                "Полка",
+                (0.62, 2.38, z),
+                (1, 0.87, 0.61),
+                0.65,
+                0.42,
+                (0.62, 2.56, z - 0.21),
+            )
+    else:
+        light(
+            "Витрина", (0.55, 1.46, 2.6), (1, 0.94, 0.86), 65, 1.95, (0.55, 2.7, 1.38)
+        )
 cam = bpy.data.objects.new("Вход", bpy.data.cameras.new("Камера"))
 cam.location = (0.51, -2.46, 1.40)
 cam.data.lens = 18

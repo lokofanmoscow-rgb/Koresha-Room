@@ -16,14 +16,18 @@ const scene = new T.Scene(),
 camera.up.set(0, 0, 1);
 let renderer,
   room,
-  valeraRoom,
   anim,
   near = false,
   view = 0,
   dirty = true,
   lastTime = 0;
 let x, y, z, yaw, pitch, fov;
-const prints = ["city", "zenit", "naruto"];
+const galleries = [
+  [],
+  ["city", "zenit", "naruto"],
+  ["rubin", "spartak", "arsenal"],
+];
+const viewsOutside = ["landscape", "valera", "damir"];
 const maps = [
   "friends.jpg",
   "landscape.jpg",
@@ -38,7 +42,8 @@ const maps = [
   "poster.jpg",
   "referee.jpg",
   "valera.jpg",
-  ...prints.map((name) => name + ".jpg"),
+  "damir.jpg",
+  ...galleries.flat().map((name) => name + ".jpg"),
 ];
 const vertexShader = `
  attribute vec3 tint, light;
@@ -50,7 +55,7 @@ const vertexShader = `
   C=tint;
   L=light*(255./128.);
   U=uv;
-  #if K==22
+  #if K==22 || K==37
     U=vec2(position.x+position.y,position.z);
   #endif
   gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
@@ -60,6 +65,14 @@ const fragmentShader = `
  varying vec2 U;
  uniform sampler2D pic,wood;
  float hash(vec2 p){return fract(sin(dot(mod(p,100.),vec2(12.9898,78.233)))*43758.545);}
+ #if K==33
+ float noise2(vec2 xy){
+   vec2 i=floor(xy),f=fract(xy);
+   f=f*f*(3.-2.*f);
+   return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),
+              mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.)),f.x),f.y);
+ }
+ #endif
  void main(){
   vec3 n=normalize(N),v=normalize(cameraPosition-P);
   vec3 col=C;
@@ -71,9 +84,9 @@ const fragmentShader = `
   #if K==11
     gl_FragColor=vec4(col*1.04+vec3(.025,.018,.009),1.);return;
   #endif
-  #if K==1 || K==6 || K==22 || K==25
+  #if K==1 || K==6 || K==22 || K==25 || K==36 || K==37
    vec2 st=abs(n.z)>.66?P.xy:vec2(P.x+P.y,P.z);
-   #if K==22
+   #if K==22 || K==37
     st=U;
    #endif
    #if K==6
@@ -104,7 +117,7 @@ const fragmentShader = `
   float windowGlow=smoothstep(.58,.98,-r.x)*smoothstep(-.17,.44,r.z);
   float fres=pow(1.-abs(dot(n,v)),3.);
   vec3 highlight=vec3(0.);
-  #if K==2 || K==3 || K==23
+  #if K==2 || K==3 || K==23 || K==38
    float skyline=.46+.52*smoothstep(-.2,.17,r.z)+.4*pow(1.-abs(r.z),7.);
    light*=skyline+.19;
    highlight=vec3(.46,.395,.27)*(windowGlow+.29*fres+.32*pow(max(0.,dot(r,normalize(vec3(.4,.1,.8)))),24.));
@@ -126,6 +139,21 @@ const fragmentShader = `
     highlight=light*(.075*gloss+.032*fres);
     grain=.009;
   #endif
+  #if K==33
+   // Baked patches and small pores vary across the folded crust.
+   vec3 q=P-vec3(0.,-11.68,.818);
+   vec3 w=n*n;
+   float spots=noise2(q.xy*61.)*w.z+noise2(q.yz*61.)*w.x+noise2(q.xz*61.)*w.y;
+   float toast=spots*.54+noise2(q.xz*169.)*.23+noise2(q.xy*388.)*.23;
+   col=mix(col*vec3(.77,.51,.34),col*vec3(1.16,1.18,1.29),smoothstep(.13,.84,toast));
+   col*=.90+.17*noise2((q.xy+.4*q.z)*900.);
+   highlight=vec3(1.,.84,.48)*(.16+.27*toast)*pow(max(0.,dot(r,normalize(vec3(.58,.14,.81)))),18.);
+   grain=.049;
+  #endif
+  #if K==34 || K==35
+   highlight=vec3(1.,.94,.83)*(.13*fres+.18*smoothstep(.72,.99,r.x)+.20*pow(max(0.,r.z),36.));
+   grain=.007;
+  #endif
   #if K==12
    highlight=vec3(.15)*pow(max(0.,dot(r.xy,normalize(vec2(-.82,-.6)))),12.);
   #endif
@@ -139,16 +167,43 @@ const fragmentShader = `
   rgb=mix(rgb,1.-.15*exp(-max(rgb-.85,0.)/.15),step(.85,rgb));
   gl_FragColor=vec4(rgb,1.);
  }`;
-const hinge = new T.Group();
-hinge.position.set(-2.15, -2.95, 0);
-scene.add(hinge);
-const handle = new T.Vector3(-1.16, -2.795, 1.15);
+const rooms = [];
+const titles = ["Комната корешей", "Комната Валеры", "Комната Дамира"];
 const portal = $("#portal");
-let inValera = false,
+// Each connecting door is rendered once, from either side. Its pivot uses
+// the local coordinates from the Blender scene that owns the door mesh.
+const doors = [
+  {
+    x: -1.54,
+    y: -2.95,
+    handleX: -1.16,
+    local: [-2.15, -2.95],
+    direction: -1,
+    approach: [8, 11],
+    arrive: [9, 12],
+  },
+  {
+    x: -2.21,
+    y: -8.85,
+    handleX: -2.58,
+    local: [1.6, 2.95],
+    direction: 1,
+    approach: [14, 16],
+    arrive: [15, 17],
+  },
+];
+const cabinet = {
+  local: [0.976, 2.337],
+  open: false,
+  tween: null,
+  handle: new T.Vector3(-0.322, -14.05, 0.912),
+};
+let active = 0,
   crossing = null,
+  nearby = null,
   focusBay = 0,
   focusLevel = 0;
-function decode(bytes, textures) {
+function decode(bytes, textures, index) {
   let cursor = 0;
   function read(type, n) {
     const a = new type(
@@ -181,7 +236,7 @@ function decode(bytes, textures) {
   attribute("light", Uint8Array, 3);
   const a = read(Int32Array, nq),
     stride = read(Uint16Array, nq),
-    index = new Uint32Array(6 * nq);
+    triangles = new Uint32Array(6 * nq);
   const materials = [];
   let prev = -1;
   for (let i = 0; i < nq; i++) {
@@ -201,7 +256,7 @@ function decode(bytes, textures) {
             pic: {
               value:
                 k >= 28 && k <= 30
-                  ? textures[maps.length - prints.length + k - 28]
+                  ? textures[maps.indexOf(galleries[index][k - 28] + ".jpg")]
                   : k <= 21
                     ? textures[k - 10] || null
                     : null,
@@ -213,29 +268,36 @@ function decode(bytes, textures) {
       prev = k;
     }
     geometry.groups.at(-1).count += 6;
-    index.set([j, j + 1, m + 1, j, m + 1, m], i * 6);
+    triangles.set([j, j + 1, m + 1, j, m + 1, m], i * 6);
   }
-  geometry.setIndex(new T.BufferAttribute(index, 1));
-  // Separate only the moving groups, sharing the underlying GPU buffers.
+  geometry.setIndex(new T.BufferAttribute(triangles, 1));
+  // Static walls and moving leaves share the underlying GPU buffers.
+  const moving = index === 2 ? cabinet : doors[index];
+  const layers = index === 2 ? [37, 38] : [22, 23];
   const door = new T.BufferGeometry();
   for (const [name, attr] of Object.entries(geometry.attributes))
     door.setAttribute(name, attr);
   door.setIndex(geometry.index);
   geometry.groups = geometry.groups.filter(
     ({ start, count, materialIndex: i }) => {
-      const k = materials[i].defines.K;
-      if (k !== 22 && k !== 23) return true;
+      if (!layers.includes(materials[i].defines.K)) return true;
       door.addGroup(start, count, i);
       return false;
     },
   );
-  if (door.groups.length) {
-    const leaf = new T.Mesh(door, materials);
-    leaf.position.copy(hinge.position).negate();
-    hinge.add(leaf);
-  }
   const mesh = new T.Mesh(geometry, materials);
-  scene.add(mesh);
+  mesh.rotation.z = index ? PI : 0;
+  mesh.position.y = -5.9 * index;
+  const leaf = new T.Mesh(door, materials);
+  const pivot = new T.Group();
+  pivot.position.set(...moving.local, 0);
+  leaf.position.copy(pivot.position).negate();
+  pivot.position.applyEuler(mesh.rotation).add(mesh.position);
+  pivot.rotation.z = mesh.rotation.z;
+  pivot.add(leaf);
+  moving.pivot = pivot;
+  moving.rest = mesh.rotation.z;
+  scene.add(mesh, pivot);
   return mesh;
 }
 const position = () => [x, y, z, yaw, pitch, fov];
@@ -243,7 +305,7 @@ function setPose(a) {
   [x, y, z, yaw, pitch, fov] = a;
   dirty = true;
 }
-const tableY = -5.97;
+const tableY = () => -5.9 * active - 0.07;
 function pose(i) {
   const ratio = innerWidth / innerHeight;
   const thin = ratio < 0.86;
@@ -302,6 +364,18 @@ function pose(i) {
     [-1.51, -1.47, 1.48, 0.52, -0.08, thin ? 89 : 68],
     // Gallery wall, available by direct link.
     [1.32, -5.9, 1.78, -PI / 2, -0.062, fit(0.432, 0.593)],
+    // 14–17: threshold and arrival in each direction between Valera and Damir.
+    [-2.18, -7.53, 1.43, PI, -0.188, thin ? 86 : 67],
+    thin
+      ? [0.15, -10.16, 1.48, PI + 0.094, -0.223, fit(0.78, 0.483)]
+      : [-1.22, -9.98, 1.48, PI - 0.358, -0.179, fit(0.54, 0.91)],
+    [-2.18, -10.17, 1.43, 0, -0.188, thin ? 86 : 67],
+    [-1.86, -7.61, 1.49, 0.62, -0.155, fit(0.59, 0.514)],
+    // Cupboard, plate, posters and window in Damir's room.
+    [-0.62, -13.02, 1.2, PI, -0.222, fit(0.79, 0.445)],
+    [0, -11.411, 1.235, PI, -0.99, fit(0.48, 0.508)],
+    [1.32, -11.8, 1.78, -PI / 2, -0.062, fit(0.432, 0.593)],
+    [1.08, -12.375, 1.73, PI / 2, 0.055, fit(0.56, 0.81)],
   ];
   return poses[i];
 }
@@ -323,47 +397,106 @@ function go(i, instant = false) {
     duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : 880,
   };
 }
-function switchRoom(valera) {
-  inValera = valera;
-  room.visible = !valera;
-  valeraRoom.visible = valera;
-  document.body.classList.toggle("valera", valera);
-  $("nav").hidden = valera;
-  const title = valera ? "Комната Валеры" : "Комната корешей";
-  $("h1 span").textContent = title;
-  canvas.setAttribute("aria-label", title + ". Потяните, чтобы осмотреться.");
-  handle.y = valera ? -3.105 : -2.795;
+function showRooms(indices) {
+  rooms.forEach((mesh, i) => (mesh.visible = indices.includes(i)));
+  doors.forEach(
+    ({ pivot }, i) =>
+      (pivot.visible = indices.includes(i) || indices.includes(i + 1)),
+  );
+  cabinet.pivot.visible = indices.includes(2);
+}
+function switchRoom(index) {
+  active = index;
+  showRooms([index]);
+  document.body.classList.toggle("valera", index === 1);
+  document.body.classList.toggle("damir", index === 2);
+  $("nav").hidden = index !== 0;
+  $("h1 span").textContent = titles[index];
+  canvas.setAttribute(
+    "aria-label",
+    titles[index] + ". Потяните, чтобы осмотреться.",
+  );
+}
+function handleFor(door) {
+  return new T.Vector3(
+    door.handleX,
+    door.y + (doors[active] === door ? 0.155 : -0.155),
+    1.15,
+  );
+}
+function nearCabinet() {
+  return active === 2 && inReach(cabinet.handle) && y > -13.99;
 }
 function positionPortal() {
+  nearby = null;
+  portal.hidden = true;
+  if (crossing || anim) return;
+  let handle, caption;
+  if (nearCabinet() && !cabinet.tween) {
+    nearby = cabinet;
+    handle = cabinet.open ? target.set(-0.62, -14.12, 1.565) : cabinet.handle;
+    caption = cabinet.open ? "Закрыть шкаф" : "Открыть шкаф";
+  } else {
+    for (const door of [doors[active], doors[active - 1]]) {
+      if (!door) continue;
+      handle = handleFor(door);
+      if (!inReach(handle)) continue;
+      nearby = door;
+      caption = titles[active + (door === doors[active] ? 1 : -1)];
+      break;
+    }
+  }
+  if (!nearby) return;
   const p = target.copy(handle).project(camera);
-  const sx = ((1 + p.x) * innerWidth) / 2,
-    sy = ((1 - p.y) * innerHeight) / 2;
-  portal.hidden =
-    !!crossing ||
-    !inReach(handle) ||
+  const sx = (innerWidth * (1 + p.x)) / 2,
+    sy = (innerHeight * (1 - p.y)) / 2;
+  if (
     p.z <= 0 ||
     p.z >= 1 ||
     sx < 0 ||
     sx > innerWidth ||
     sy < 60 ||
-    sy > innerHeight;
-  if (portal.hidden) return;
-  portal.lastElementChild.textContent = inValera
-    ? "Комната корешей"
-    : "Комната Валеры";
+    sy > innerHeight
+  )
+    return;
+  portal.hidden = false;
+  portal.lastElementChild.textContent = caption;
   const left = clamp(
     sx - portal.offsetWidth / 2,
     8,
     innerWidth - portal.offsetWidth - 8,
   );
-  const top = clamp(sy - 68, 66, innerHeight - (inValera ? 78 : 134));
+  const top = clamp(sy - 68, 66, innerHeight - (active ? 78 : 134));
   portal.style.transform = `translate(${left}px,${top}px)`;
   portal.style.setProperty("--hx", sx - left + "px");
   portal.style.setProperty("--hy", sy - top + "px");
 }
-function useDoor() {
-  if (crossing) return;
-  if (!inReach(handle)) return go(inValera ? 11 : 8);
+function toggleCabinet() {
+  if (cabinet.tween || crossing) return;
+  if (!nearCabinet()) return go(18);
+  if (!cabinet.open && (Math.abs(x + 0.62) > 0.27 || y < -13.13)) go(18);
+  cabinet.open = !cabinet.open;
+  cabinet.tween = {
+    start: performance.now(),
+    duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 680,
+  };
+  dirty = true;
+}
+function updateCabinet(t) {
+  const { start, duration } = cabinet.tween;
+  const progress = duration ? clamp((t - start) / duration, 0, 1) : 1;
+  const eased = progress * progress * (3 - 2 * progress);
+  cabinet.pivot.rotation.z =
+    cabinet.rest + 1.94 * (cabinet.open ? eased : 1 - eased);
+  if (progress === 1) cabinet.tween = null;
+  dirty = true;
+}
+function useDoor(door) {
+  if (crossing || !door) return;
+  if (door === cabinet) return toggleCabinet();
+  const entering = door === doors[active];
+  const approach = door.approach[entering ? 0 : 1];
+  if (!inReach(handleFor(door))) return go(approach);
   keys.clear();
   touchX = touchY = 0;
   drag = null;
@@ -371,14 +504,17 @@ function useDoor() {
   crossing = {
     start: performance.now(),
     from: position(),
-    entering: !inValera,
+    entering,
+    door,
+    approach,
+    to: active + (entering ? 1 : -1),
     duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 2250,
   };
-  room.visible = valeraRoom.visible = true;
+  showRooms([active, crossing.to]);
   $("nav").hidden = true;
   document.body.classList.add("crossing");
 }
-portal.onclick = useDoor;
+portal.onclick = () => useDoor(nearby);
 function interpolate(from, to, t) {
   const f = t * t * (3 - 2 * t);
   return to.map((v, i) => {
@@ -387,13 +523,14 @@ function interpolate(from, to, t) {
   });
 }
 function traverse(now) {
-  const { start, duration, from, entering } = crossing;
+  const { start, duration, from, entering, door, to } = crossing;
   const t = duration ? clamp((now - start) / duration, 0, 1) : 1;
-  const approach = pose(entering ? 8 : 11);
-  const dest = entering ? 9 : 12;
+  const approach = pose(crossing.approach);
+  const dest = door.arrive[entering ? 0 : 1];
   const through = [
-    -1.54,
-    entering ? -3.65 : -2.25,
+    door.x,
+    // Move past the end of the open leaf before turning toward the table.
+    door.y + (entering ? -1.32 : 0.7),
     1.49,
     entering ? PI : 0,
     -0.06,
@@ -411,11 +548,12 @@ function traverse(now) {
     0,
     1,
   );
-  hinge.rotation.z = -1.63 * swing * swing * (3 - 2 * swing);
+  door.pivot.rotation.z =
+    door.rest + door.direction * 1.63 * swing * swing * (3 - 2 * swing);
   if (t === 1) {
     crossing = null;
     document.body.classList.remove("crossing");
-    switchRoom(entering);
+    switchRoom(to);
     go(dest, true);
   }
 }
@@ -453,16 +591,26 @@ function walk(dt) {
   if (!right && !front) return;
   manual();
   const speed = (dt * 1.65) / max(1, hypot(right, front));
-  if (inValera) {
+  if (active) {
     x = clamp(x + speed * (right * cos(yaw) + front * sin(yaw)), -2.61, 2.5);
-    const back = x > 1.82 ? -7.76 : x < -1.68 || x > 0.61 ? -8.37 : -7.79;
-    y = clamp(y + speed * (front * cos(yaw) - right * sin(yaw)), back, -3.55);
-    const dist = hypot(x, y - tableY);
+    const origin = -active * 5.9;
+    let back = x > 1.82 ? -1.86 : x < -1.68 || x > 0.61 ? -2.47 : -1.89;
+    if (active === 2) {
+      back = x > 1.82 ? -1.86 : x < -0.09 && x > -1.46 ? -1.56 : -2.47;
+      // Leave space for the swinging door on the right of the cabinet.
+      if ((cabinet.open || cabinet.tween) && x < -0.83 && x > -1.49)
+        back = -1.42;
+    }
+    y = clamp(
+      y + speed * (front * cos(yaw) - right * sin(yaw)),
+      origin + back,
+      origin + (x > 1.82 ? 1.74 : 2.35),
+    );
+    const dist = hypot(x, y - tableY());
     if (dist < 0.94) {
       x *= 0.94 / max(dist, 0.0001);
-      y = tableY + (dist ? ((y - tableY) * 0.94) / dist : 0.94);
+      y = tableY() + (dist ? ((y - tableY()) * 0.94) / dist : 0.94);
     }
-    if (x > 1.82 && y > -4.16) y = -4.16;
     z += (1.46 - z) * dt * 4;
     return;
   }
@@ -555,7 +703,7 @@ function draw() {
   renderer.render(scene, camera);
   dirty = false;
   positionPortal();
-  if (inValera || crossing || !portal.hidden) {
+  if (active || crossing || !portal.hidden) {
     read.hidden = pin.hidden = $("#vinyl").hidden = true;
     near = false;
     return;
@@ -601,15 +749,16 @@ function frame(t) {
   const dt = clamp((t - lastTime) / 1000, 0, 0.05);
   lastTime = t;
   if (!modal.open && !reader.open) {
+    if (cabinet.tween) updateCabinet(t);
     if (crossing) traverse(t);
     else if (anim) {
       const { from, dest, duration } = anim;
       const f = clamp((t - anim.t) / duration, 0, 1);
       const next = interpolate(from, dest, f);
-      if (inValera) {
+      if (active === 1) {
         // Keep the camera above the tabletop on the way to and from the lowest shelf.
         const clearance = clamp(
-          (1.29 - hypot(next[0], next[1] - tableY)) / 0.55,
+          (1.29 - hypot(next[0], next[1] - tableY())) / 0.55,
           0,
           1,
         );
@@ -640,6 +789,10 @@ function show(type, id) {
       receipt: "Чек из паба Моллис",
       landscape: "Вид из окна",
       valera: "Вид из окна Валеры",
+      damir: "Вид из окна Дамира",
+      rubin: "Рубин Казань",
+      spartak: "Спартак Москва",
+      arsenal: "Арсенал",
       city: "Манчестер Сити",
       zenit: "Зенит",
       naruto: "Наруто Узумаки",
@@ -705,8 +858,8 @@ $("#full").onclick = () =>
 const ray = new T.Raycaster();
 // Table miniatures are scenery. Keep wheel zoom for the other exhibits.
 const miniatures = new T.Box3(
-  new T.Vector3(-0.51, tableY - 0.26, 0.8),
-  new T.Vector3(0.51, tableY + 0.11, 1.1),
+  new T.Vector3(-0.51, -5.97 - 0.26, 0.8),
+  new T.Vector3(0.51, -5.97 + 0.11, 1.1),
 );
 function pointsAtMiniatures(a, b) {
   ray.setFromCamera(
@@ -714,21 +867,34 @@ function pointsAtMiniatures(a, b) {
     camera,
   );
   // Don't select the turtle shelf through small gaps between the miniatures.
-  return inValera && ray.ray.intersectsBox(miniatures);
+  return active === 1 && ray.ray.intersectsBox(miniatures);
 }
 function pick(a, b) {
   if (crossing || pointsAtMiniatures(a, b)) return;
   const hit = ray.intersectObjects(
-    [inValera ? valeraRoom : room, hinge],
+    scene.children.filter((m) => m.visible),
     true,
   )[0];
   if (!hit) return;
   const k = hit.object.material[hit.face.materialIndex].defines.K;
-  if (k === 22 || k === 23) return useDoor();
-  if (inValera) {
-    if (k >= 28 && k <= 30) return show(prints[k - 28]);
-    if (k === 11) return show("valera");
-    if (k === 10) return show("person", 0);
+  if (k === 22 || k === 23)
+    return useDoor(doors.find((d) => d.pivot === hit.object.parent));
+  if (active) {
+    if (k >= 28 && k <= 30) return show(galleries[active][k - 28]);
+    if (k === 11) return show(viewsOutside[active]);
+    if (k === 10) return show("person", active - 1);
+    if (active === 2) {
+      if (
+        k >= 36 ||
+        k === 12 ||
+        (Math.abs(hit.point.x + 0.62) < 0.405 &&
+          hit.point.y < -14.04 &&
+          hit.point.z < 1.6)
+      )
+        return toggleCabinet();
+      if (k === 19 || (k >= 33 && k <= 35)) return go(view === 19 ? 15 : 19);
+      return;
+    }
     if (
       k === 24 ||
       k === 25 ||
@@ -828,8 +994,8 @@ window.addEventListener("keydown", (e) => {
   )
     return;
   if (e.code === "KeyE" && !e.repeat) {
-    if (!portal.hidden) return useDoor();
-    if (inValera) return;
+    if (!portal.hidden) return useDoor(nearby);
+    if (active) return;
     if (!read.hidden) return takeBook();
     if (!$("#vinyl").hidden) return vinyl.toggle();
     receipt();
@@ -902,10 +1068,11 @@ async function start() {
   renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false });
   const loader = new T.TextureLoader();
   const done = () => $("#wait progress").value++;
-  const [, data, extra, ...textures] = await Promise.all([
+  const [, data, extra, third, ...textures] = await Promise.all([
     prepareBook((name) => "art/" + name).then(done),
-    geometryBytes("room.bin?v=12"),
-    geometryBytes("valera.bin?v=12"),
+    geometryBytes("room.bin?v=13"),
+    geometryBytes("valera.bin?v=13"),
+    geometryBytes("damir.bin?v=13"),
     ...maps.map(async (name) => {
       const t = await loader.loadAsync("art/" + name);
       if (name === "wood.jpg") t.wrapS = t.wrapT = T.RepeatWrapping;
@@ -914,20 +1081,32 @@ async function start() {
       return t;
     }),
   ]);
-  room = decode(gunzipSync(data), textures);
-  const local = textures.slice();
-  local[1] = textures[maps.indexOf("valera.jpg")];
-  valeraRoom = decode(gunzipSync(extra), local);
-  // Mirror the floor plan around the shared doorway without mirroring the art.
-  valeraRoom.rotation.z = PI;
-  valeraRoom.position.y = -5.9;
+  [data, extra, third].forEach((bytes, index) => {
+    const local = textures.slice();
+    local[1] = textures[maps.indexOf(viewsOutside[index] + ".jpg")];
+    rooms.push(decode(gunzipSync(bytes), local, index));
+  });
+  room = rooms[0];
+  const routes = {
+    referee: [0, 5],
+    book: [0, 6],
+    vinyl: [0, 7],
+    door: [0, 8],
+    valera: [1, 9],
+    posters: [1, 13],
+    "damir-door": [1, 14],
+    damir: [2, 15],
+    cupboard: [2, 18],
+    echpochmak: [2, 19],
+    "damir-posters": [2, 20],
+    "damir-window": [2, 21],
+  };
   const requested = url.searchParams.get("view");
-  switchRoom(requested === "valera" || requested === "posters");
-  if (requested === "door") view = 8;
-  if (inValera) view = requested === "posters" ? 13 : 9;
-  if (url.searchParams.get("view") === "vinyl") view = 7;
-  if (url.searchParams.get("view") === "book") view = 6;
-  if (url.searchParams.get("view") === "referee") view = 5;
+  const [index, initial] = Object.hasOwn(routes, requested)
+    ? routes[requested]
+    : [0, 0];
+  switchRoom(index);
+  view = initial;
   resize();
   window.addEventListener("resize", resize);
   draw();

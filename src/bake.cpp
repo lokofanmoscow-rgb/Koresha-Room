@@ -6,7 +6,7 @@
 #include <fstream>
 #include <vector>
 using namespace std;
-static bool hasDisplay;
+static bool hasDisplay, hasCabinet;
 struct Vec {
   float x, y, z;
   Vec operator+(Vec b) const { return {x + b.x, y + b.y, z + b.z}; }
@@ -85,7 +85,9 @@ Vec lighting(Vertex v) {
       Vec{.51, .419, .348} * ((.13 + .87 * ao) * up * (.84 + .3 * top)) +
       Vec{.32, .42, .49} * (proximity * ao) + Vec{1.08, 1.19, 1.29} * day +
       Vec{1.56, 1.19, .67} * sun;
-  Vec lamp = (hasDisplay ? Vec{-2.28, -2.16, 1.7} : Vec{2.32, 2.31, 1.7}) - p;
+  Vec lamp = (hasDisplay || hasCabinet ? Vec{-2.28, -2.16, 1.7}
+                                       : Vec{2.32, 2.31, 1.7}) -
+             p;
   light = light +
           Vec{1, .53, .18} * (ao * (.23 + .82 * max(0.f, n.dot(lamp.unit()))) /
                               (.21 + lamp.dot(lamp) * 2.1));
@@ -107,14 +109,23 @@ Vec lighting(Vertex v) {
     float level = (.50f + .62f * diffuse) * (.65f + .35f * inside);
     light = light * .38f + Vec{1.f, .973f, .92f} * (fill * level);
   }
-  if (hasDisplay && p.x > 2.4f && p.z < 2.56f) {
+  if ((hasDisplay || hasCabinet) && p.x > 2.4f && p.z < 2.56f) {
     for (float y : {1.52f, .08f, -1.5f}) {
       float d = p.y - y, dz = 2.56f - p.z, x = 3.f - p.x;
       float f = expf(-(d * d + 4 * x * x) / (.095f + .16f * dz)) / (.6f + dz);
       light = light + Vec{1, .72, .44} * (ao * f);
     }
   }
-  if (k >= 31) {
+  if (hasCabinet) {
+    // Amber evening light from the large west window.
+    light = light +
+            Vec{.41f, .15f, .035f} * (day + .36f * sun + .17f * proximity * ao);
+    if (p.y > 2.28 && p.z < 1.53 && abs(p.x - .62f) < .37f) {
+      float wash = max(0.f, -n.y) * .45f + max(0.f, n.z) * .18f;
+      light = light + Vec{1, .85, .58} * (ao * (.44f + wash));
+    }
+  }
+  if (k >= 31 && k <= 35) {
     float key = max(0.f, n.dot(Vec{-.48f, -.79f, .63f}.unit()));
     float fill = (.34f + .66f * ao) * (.49f + .55f * key);
     light = light * .36f + Vec{1, .98, .955} * fill;
@@ -122,6 +133,10 @@ Vec lighting(Vertex v) {
   if ((k >= 28 && k <= 30) || k == 10 || k == 20 || k == 21 ||
       (k >= 14 && k <= 17))
     light = light * .43 + Vec{.68, .64, .59};
+  if (k == 34 && p.z < .821f)
+    light = light * (.44f + .56f * ao);
+  if (k == 37 || k == 38)
+    light = light * .38f + Vec{.55f, .49f, .41f};
   if (k == 12 || k == 13)
     light = light * .61 + Vec{.49, .47, .44};
   return {sqrtf(light.x), sqrtf(light.y), sqrtf(light.z)};
@@ -141,9 +156,14 @@ int main() {
     return 2;
   hasDisplay =
       any_of(v.begin(), v.end(), [](const Vertex &p) { return p.kind == 25; });
-  // Keep the white lettering visible, but omit it from shadow and AO rays.
+  hasCabinet =
+      any_of(v.begin(), v.end(), [](const Vertex &p) { return p.kind == 37; });
+  // Omit lettering and the movable cupboard front from shadow and AO rays.
   q.erase(remove_if(q.begin(), q.end(),
-                    [&](const Quad &face) { return v[face.a].kind == 8; }),
+                    [&](const Quad &face) {
+                      int layer = v[face.a].kind;
+                      return layer == 8 || layer == 37 || layer == 38;
+                    }),
           q.end());
   auto device = rtcNewDevice("threads=4");
   scene = rtcNewScene(device);
