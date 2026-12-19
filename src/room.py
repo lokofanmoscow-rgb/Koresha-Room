@@ -47,7 +47,7 @@ maps = {
     21: "referee.jpg",
     28: "rubin.jpg" if damir else "city.jpg",
     29: "spartak.jpg" if damir else "zenit.jpg",
-    30: "arsenal.jpg" if damir else "naruto.jpg",
+    30: "rice.jpg" if damir else "naruto.jpg",
 }
 
 
@@ -916,12 +916,16 @@ if private:
             groups.setdefault(key, []).append((pts, n * (-1, -1, 1), uv, f))
 
     part = (
-        "Постеры • Рубин, Спартак, Арсенал"
+        "Постеры • Рубин, Спартак, Деклан Райс"
         if damir
         else "Постеры • Манчестер Сити, Зенит, Наруто"
     )
     posters = (
-        [(28, 1.52, 1.26, 0.916), (29, 0.018, 1.35, 0.844), (30, -1.47, 0.968, 1.14)]
+        [
+            (28, 1.52, 1.26, 0.916),
+            (29, 0.018, 1.35, 0.844),
+            (30, -1.47, 1.28 * 1054 / 1492, 1.28),
+        ]
         if damir
         else [
             (28, 1.52, 1.12, 1.12),
@@ -931,13 +935,22 @@ if private:
     )
     for k, y, w, h in posters:
         z = 1.76
-        box(dark, 3.012, y, z, 0.074, w + 0.115, h + 0.115, 1, 0.04)
+        if damir and k == 30:
+            # Thin matte-black rails with a recessed inner edge. No glazing.
+            box("101012", 3.012, y, z, 0.074, w + 0.036, h + 0.036, 0, 0.04)
+            rails = [
+                (0.015, 0.0105, "171719", 0, 2.964),
+                (0.004, 0.001, "0b0b0c", 0, 2.968),
+            ]
+        else:
+            box(dark, 3.012, y, z, 0.074, w + 0.115, h + 0.115, 1, 0.04)
+            rails = [
+                (0.041, 0.032, oak, 1, 2.964),
+                (0.01, 0.052, gold, 2, 2.949),
+                (0.011, 0.005, brass, 2, 2.958),
+            ]
         quad(white, (2.969, y, z), (0, -w, 0), (0, 0, h), k, 0.035)
-        for t, offset, c, layer, fx in [
-            (0.041, 0.032, oak, 1, 2.964),
-            (0.01, 0.052, gold, 2, 2.949),
-            (0.011, 0.005, brass, 2, 2.958),
-        ]:
+        for t, offset, c, layer, fx in rails:
             for side in [-1, 1]:
                 box(
                     c,

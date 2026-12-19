@@ -23,10 +23,10 @@ for expression in [
     '"art/" + name',
     '"room.bin?v=13"',
     '"valera.bin?v=13"',
-    '"damir.bin?v=13"',
+    '"damir.bin?v=14"',
 ]:
     assert expression in source
-    key = expression.replace("?v=13", "")
+    key = expression.split("?v=")[0] + '"' if "?v=" in expression else expression
     source = source.replace(expression, f"files[{key}]")
 js = subprocess.check_output(
     ["../node_modules/.bin/esbuild", "--bundle", "--target=es2020", "--minify"],
@@ -38,7 +38,7 @@ html = (
     (docs / "index.html")
     .read_text()
     .replace(
-        '<link rel="stylesheet" href="room.css?v=13" />', "<style>" + css + "</style>"
+        '<link rel="stylesheet" href="room.css?v=14" />', "<style>" + css + "</style>"
     )
 )
 code = (
@@ -48,7 +48,7 @@ code = (
     + js
 )
 html = html.replace(
-    '<script defer src="room.js?v=13"></script>', "<script>" + code + "</script>"
+    '<script defer src="room.js?v=14"></script>', "<script>" + code + "</script>"
 )
 (build / "Koresha-Room.html").write_text(
     html + "<!--" + (docs / "credits.txt").read_text() + "-->"

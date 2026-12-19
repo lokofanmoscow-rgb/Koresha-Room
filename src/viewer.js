@@ -25,7 +25,7 @@ let x, y, z, yaw, pitch, fov;
 const galleries = [
   [],
   ["city", "zenit", "naruto"],
-  ["rubin", "spartak", "arsenal"],
+  ["rubin", "spartak", "rice"],
 ];
 const viewsOutside = ["landscape", "valera", "damir"];
 const maps = [
@@ -792,13 +792,14 @@ function show(type, id) {
       damir: "Вид из окна Дамира",
       rubin: "Рубин Казань",
       spartak: "Спартак Москва",
-      arsenal: "Арсенал",
+      rice: "Арсенал • IT’S NOT DONE. — Деклан Райс. Arsenal FC, 2026 Premier League Champions",
       city: "Манчестер Сити",
       zenit: "Зенит",
       naruto: "Наруто Узумаки",
       poster: "Афиша Макса Коржа в Стамбуле",
       referee: "Портрет футбольного судьи",
     }[type];
+    if (type === "rice") img.classList.add("black-frame");
     img.style.cursor = "zoom-in";
     img.onclick = (e) => {
       e.stopPropagation();
@@ -1072,7 +1073,7 @@ async function start() {
     prepareBook((name) => "art/" + name).then(done),
     geometryBytes("room.bin?v=13"),
     geometryBytes("valera.bin?v=13"),
-    geometryBytes("damir.bin?v=13"),
+    geometryBytes("damir.bin?v=14"),
     ...maps.map(async (name) => {
       const t = await loader.loadAsync("art/" + name);
       if (name === "wood.jpg") t.wrapS = t.wrapT = T.RepeatWrapping;

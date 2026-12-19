@@ -269,6 +269,10 @@ dialog[open] {
   max-height: 94dvh;
   box-shadow: 0 2px 50px #0007;
 }
+#photo img.black-frame {
+  box-sizing: border-box;
+  border: clamp(4px, 1.6vmin, 14px) solid #101011;
+}
 #photo img.zoom {
   max-width: none;
   max-height: none;
