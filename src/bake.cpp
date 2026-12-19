@@ -150,7 +150,7 @@ Vec lighting(Vertex v) {
     light = light + Vec{.16f, .66f, .56f} * (glow * ao)
                   + Vec{.57f, .42f, .28f} * (top * ao * up);
   }
-  if ((k >= 31 && k <= 35) || (k >= 39 && k <= 47)) {
+  if ((k >= 31 && k <= 35) || (k >= 39 && k <= 47) || k == 49 || k == 50) {
     float key = max(0.f, n.dot(Vec{-.48f, -.79f, .63f}.unit()));
     float fill = (.34f + .66f * ao) * (.49f + .55f * key);
     light = light * .36f + Vec{1, .98, .955} * fill;

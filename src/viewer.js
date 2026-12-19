@@ -32,9 +32,11 @@ const galleries = [
   ["city", "zenit", "naruto"],
   ["rubin", "spartak", "rice"],
   ["zenit", "titan", "naruto-event"],
-  ["loko", "noize"],
+  ["loko", "noize", "travel"],
 ];
 const viewsOutside = ["landscape", "valera", "damir", "titan-yard", "stadium"];
+const art = (name) =>
+  name === "loko.jpg" ? "art/loko.jpg?v=21" : "art/" + name;
 const maps = [
   "friends.jpg",
   "landscape.jpg",
@@ -54,6 +56,7 @@ const maps = [
   "titan-yard.jpg",
   "stadium.jpg",
   "brews.jpg",
+  "jersey.png",
   ...new Set(galleries.flat().map((name) => name + ".jpg")),
 ];
 const vertexShader = `
@@ -96,6 +99,21 @@ const fragmentShader = `
     // Fine paper fibres, fixed to the printed panels.
     vec2 paper=U*vec2(2048.,1120.);
     col*=.97+.045*hash(floor(paper))+.015*hash(floor(paper*vec2(.16,.76)));
+  #endif
+  #if K==49 || K==50
+    // Filter the knit at a distance so the ribs do not flash while walking.
+    vec2 weave=U*vec2(27.,78.);
+    #if K==49
+      col=texture2D(pic,U).rgb;
+    #else
+      weave=U*vec2(12.,38.);
+    #endif
+    float fine=1.-smoothstep(.15,.55,fwidth(weave.x));
+    float rib=.5+.5*cos(6.283185*weave.x);
+    float thread=cos(weave.x*37.6991);
+    float perforation=cos(weave.y*18.85)*cos(weave.x*31.416);
+    col*=.975+.033*rib+.034*fine*(thread*rib+perforation*(1.-rib));
+    grain=.035;
   #endif
   #if K==48
     gl_FragColor=vec4(texture2D(pic,U).rgb,1.);return;
@@ -360,19 +378,21 @@ function decode(bytes, textures, index) {
           uniforms: {
             pic: {
               value:
-                k === 48
-                  ? monitor.texture
-                  : k === 44 || k === 45
-                    ? textures[maps.indexOf("brews.jpg")]
-                    : k === 39
-                      ? textures[maps.indexOf("bag.png")]
-                      : k >= 28 && k <= 30
-                        ? textures[
-                            maps.indexOf(galleries[index][k - 28] + ".jpg")
-                          ]
-                        : k <= 21
-                          ? textures[k - 10] || null
-                          : null,
+                k === 49
+                  ? textures[maps.indexOf("jersey.png")]
+                  : k === 48
+                    ? monitor.texture
+                    : k === 44 || k === 45
+                      ? textures[maps.indexOf("brews.jpg")]
+                      : k === 39
+                        ? textures[maps.indexOf("bag.png")]
+                        : k >= 28 && k <= 30
+                          ? textures[
+                              maps.indexOf(galleries[index][k - 28] + ".jpg")
+                            ]
+                          : k <= 21
+                            ? textures[k - 10] || null
+                            : null,
             },
             wood: { value: textures[9] },
           },
@@ -558,6 +578,24 @@ function pose(i) {
     [-0.175, -23.15, 1.075, PI, -0.12, fit(0.51, 0.26)],
     [0.168, -23.26, 0.993, PI, -0.155, fit(0.455, 0.29)],
     [0, -25.23, 1.66, PI, 0.03, fit(0.85, 0.438)],
+    // Map and vinyl, the draped jersey, then the portrait wall.
+    [
+      -1.575,
+      -24.91,
+      1.43,
+      PI,
+      -0.12,
+      clamp((360 / PI) * Math.atan(max(0.99, 0.83 / ratio)), 55, 134),
+    ],
+    [-0.803, -22.47, 1.293, PI - 0.59, -0.73, fit(0.425, 0.512)],
+    [
+      -1.135,
+      -24.06,
+      1.45,
+      PI,
+      -0.077,
+      clamp((360 / PI) * Math.atan(max(0.715, 0.76 / ratio)), 55, 134),
+    ],
   ];
   return poses[i];
 }
@@ -594,7 +632,11 @@ function switchRoom(index) {
   document.body.classList.toggle("damir", index === 2);
   document.body.classList.toggle("slava", index === 3);
   document.body.classList.toggle("sergey", index === 4);
-  vinyl.select(index === 3 ? "buryatia.mp3" : null);
+  vinyl.select(
+    index === 3 ? "buryatia.mp3" : index === 4 ? "svetlaya-polosa.mp3" : null,
+    index === 4 ? "Noize MC · Светлая полоса" : "Гимн Республики Бурятия",
+    index === 4 ? "Включить припев" : "Включить гимн Бурятии",
+  );
   $("nav").hidden = index !== 0;
   $("h1 span").textContent = titles[index];
   canvas.setAttribute(
@@ -796,6 +838,7 @@ function walk(dt) {
         back = -1.42;
     }
     if (active === 3) back = x > 1.82 ? -1.86 : -2.47;
+    if (active === 4) back = x > 1.82 ? -1.86 : x < -0.52 ? -2.02 : -2.47;
     const player = active === 3 && x > -0.9 && x < 1.45;
     y = clamp(
       y + speed * (front * cos(yaw) - right * sin(yaw)),
@@ -839,6 +882,7 @@ function walk(dt) {
 const target = new T.Vector3();
 // Keep the control below the actual disc, also reachable on small screens.
 const disc = new T.Vector3(1.7784, -2.5834, 0.792);
+const noizeDisc = new T.Vector3(-1.5282, -26.1834, 0.792);
 const anthemDisc = new T.Vector3(0.2516, -15.1166, 0.792);
 const book = new T.Vector3(2.485, -1.36, 1.443);
 const reader = $("#reader");
@@ -924,9 +968,9 @@ function draw() {
   }
   dirty = false;
   positionPortal();
-  if (active === 3 && !crossing && portal.hidden) {
+  if ((active === 3 || active === 4) && !crossing && !seated && portal.hidden) {
     read.hidden = pin.hidden = true;
-    positionVinyl(anthemDisc);
+    positionVinyl(active === 4 ? noizeDisc : anthemDisc);
     return;
   }
   if (active || crossing || !portal.hidden) {
@@ -982,6 +1026,7 @@ function sit() {
   const fromView = view;
   manual();
   document.body.classList.add("seated");
+  $("#vinyl").hidden = true;
   portal.hidden = true;
   seated = {
     fromView,
@@ -1080,12 +1125,13 @@ function show(type, id) {
     photo.append(pic);
   } else if (type !== "help") {
     const img = new Image();
-    img.src = "art/" + type + ".jpg";
+    img.src = art(type + ".jpg");
     img.alt = {
       receipt: "Чек из паба Моллис",
       landscape: "Вид из окна",
       valera: "Вид из окна Валеры",
       stadium: "Вид из окна Сергея • РЖД Арена",
+      travel: "Карта путешествий Сергея",
       loko: "Локомотив Москва",
       noize: "Noize MC • Светлая полоса",
       damir: "Вид из окна Дамира",
@@ -1188,6 +1234,14 @@ function pick(a, b) {
     if (k === 10) return show("person", active - 1);
     if (active === 4) {
       const p = hit.point;
+      if (k === 49 || k === 50) return go(view === 49 ? 36 : 49);
+      if (
+        p.y < -25.86 &&
+        Math.abs(p.x + 1.575) < 0.9 &&
+        p.z > 0.04 &&
+        p.z < 1.1
+      )
+        return inReach(noizeDisc) ? vinyl.toggle() : go(48);
       if (
         k === 48 ||
         (p.y > -22.27 && p.x > -0.82 && p.x < 1.37 && p.z > 0.05 && p.z < 1.55)
@@ -1427,14 +1481,14 @@ async function start() {
   const loader = new T.TextureLoader();
   const done = () => $("#wait progress").value++;
   const [, data, extra, third, fourth, fifth, ...textures] = await Promise.all([
-    prepareBook((name) => "art/" + name).then(done),
+    prepareBook(art).then(done),
     geometryBytes("room.bin?v=13"),
     geometryBytes("valera.bin?v=13"),
     geometryBytes("damir.bin?v=16"),
     geometryBytes("slava.bin?v=20"),
-    geometryBytes("sergey.bin?v=20"),
+    geometryBytes("sergey.bin?v=21"),
     ...maps.map(async (name) => {
-      const t = await loader.loadAsync("art/" + name);
+      const t = await loader.loadAsync(art(name));
       if (name === "wood.jpg") t.wrapS = t.wrapT = T.RepeatWrapping;
       t.anisotropy = min(4, renderer.capabilities.getMaxAnisotropy());
       done();
@@ -1482,6 +1536,9 @@ async function start() {
     paulaner: [4, 45],
     guinness: [4, 46],
     "sergey-portrait": [4, 47],
+    "sergey-vinyl": [4, 48],
+    jersey: [4, 49],
+    "sergey-map": [4, 50],
   };
   const requested = url.searchParams.get("view");
   const [index, initial] = Object.hasOwn(routes, requested)

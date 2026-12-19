@@ -61,7 +61,7 @@ function catalog(endpoint) {
   });
 }
 
-let anthem = null;
+let local = null;
 let candidates,
   expires = 0,
   current,
@@ -69,7 +69,7 @@ let candidates,
 const unavailable =
   "Фрагмент недоступен. Нажмите на пластинку, чтобы повторить.";
 function prepare() {
-  if (anthem || (candidates && Date.now() < expires)) return;
+  if (local || (candidates && Date.now() < expires)) return;
   expires = Date.now() + 180000;
   candidates = [];
   for (const endpoint of [apple + "kz", deezer, apple + "us"]) {
@@ -97,26 +97,26 @@ function stop(note = "") {
   current = null;
   clearTimeout(prior?.timeout);
   prior?.audio?.pause();
-  button.textContent = anthem ? "▶︎ Включить гимн Бурятии" : "▶︎ Включить песню";
+  button.textContent = "▶︎ " + (local?.action ?? "Включить песню");
   button.setAttribute("aria-pressed", "false");
   vinyl.playing = false;
   vinyl.onchange();
   message(note);
 }
-// The anthem is served alongside the room. Keep it out of the initial
+// The local tracks are served alongside the room. Keep them out of the initial
 // download and start playback inside the tap event for mobile browsers.
-function select(source) {
-  if (source === anthem) return;
-  anthem = source;
+function select(source, title, action) {
+  if (source === (local?.source ?? null)) return;
+  local = source ? {source, title, action} : null;
   stop();
 }
-async function playAnthem() {
-  const audio = new Audio(anthem);
+async function playLocal() {
+  const audio = new Audio(local.source);
   const session = { audio };
   current = session;
   button.textContent = "Загрузка…";
   const failed = () => {
-    if (session === current) stop("Не удалось включить гимн. Нажмите ещё раз.");
+    if (session === current) stop("Не удалось включить запись. Нажмите ещё раз.");
   };
   audio.onerror = failed;
   audio.onended = audio.onpause = () => {
@@ -126,7 +126,7 @@ async function playAnthem() {
     if (session !== current) return audio.pause();
     button.textContent = "■ Остановить";
     button.setAttribute("aria-pressed", "true");
-    message("Гимн Республики Бурятия");
+    message(local.title);
     vinyl.playing = true;
     vinyl.onchange();
   };
@@ -138,7 +138,7 @@ async function playAnthem() {
 }
 async function toggle() {
   if (current) return stop();
-  if (anthem) return playAnthem();
+  if (local) return playLocal();
   prepare();
   current = { sources: candidates, tried: new Set() };
   button.textContent = "Загрузка…";

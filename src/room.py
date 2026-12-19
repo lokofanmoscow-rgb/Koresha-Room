@@ -73,10 +73,11 @@ maps = {
     21: "referee.jpg",
     28: "loko.jpg" if sergey else "zenit.jpg" if slava else "rubin.jpg" if damir else "city.jpg",
     29: "noize.jpg" if sergey else "titan.jpg" if slava else "spartak.jpg" if damir else "zenit.jpg",
-    30: "naruto-event.jpg" if slava else "rice.jpg" if damir else "naruto.jpg",
+    30: "travel.jpg" if sergey else "naruto-event.jpg" if slava else "rice.jpg" if damir else "naruto.jpg",
     39: "bag.png",
     44: "brews.jpg",
     45: "brews.jpg",
+    49: "jersey.png",
 }
 
 
@@ -876,18 +877,19 @@ for i in range(14):
     ring("363634", 1.28, -2.48, 1.013, 0.09 + i * 0.012, 0.0018, 3, 64)
 cyl("ee7732", 1.28, -2.48, 1.015, 0.082, 0.006)
 rod(silver, (0.883, -2.639, 1.051), (1.087, -2.355, 1.044), 0.012, 3)
-ring(brass, 1.22, -2.83, 2.233, 0.443, 0.035, 2, 64, True)
-rod(ivory, (1.22, -2.905, 2.233), (1.22, -2.835, 2.233), 0.44, 0, m=64)
-for i in range(12):
-    a = tau * i / 12
-    rod(
-        dark,
-        (1.22 + 0.35 * cos(a), -2.812, 2.233 + 0.35 * sin(a)),
-        (1.22 + 0.4 * cos(a), -2.812, 2.233 + 0.4 * sin(a)),
-        0.009,
-    )
-for dx, dz in [(0.23, 0.14), (-0.303, 0.206)]:
-    rod(ink, (1.22, -2.78, 2.233), (1.22 + dx, -2.78, 2.233 + dz), 0.014)
+if not sergey:
+    ring(brass, 1.22, -2.83, 2.233, 0.443, 0.035, 2, 64, True)
+    rod(ivory, (1.22, -2.905, 2.233), (1.22, -2.835, 2.233), 0.44, 0, m=64)
+    for i in range(12):
+        a = tau * i / 12
+        rod(
+            dark,
+            (1.22 + 0.35 * cos(a), -2.812, 2.233 + 0.35 * sin(a)),
+            (1.22 + 0.4 * cos(a), -2.812, 2.233 + 0.4 * sin(a)),
+            0.009,
+        )
+    for dx, dz in [(0.23, 0.14), (-0.303, 0.206)]:
+        rod(ink, (1.22, -2.78, 2.233), (1.22 + dx, -2.78, 2.233 + dz), 0.014)
 part = "Афиша • Макс Корж"
 # Looking towards the turntable, screen right is the negative X direction.
 box(ink, 0, -2.917, 1.74, 1.18, 0.06, 1.46, 1)
@@ -925,7 +927,7 @@ if private:
         "Наличники",
         "Дверь",
     }
-    if slava:
+    if slava or sergey:
         shared.add("Проигрыватель")
     groups = {key: items for key, items in groups.items() if key[0] in shared}
     # Collection uses the same modelling helpers and export pipeline.
@@ -937,6 +939,22 @@ if private:
 
     if sergey:
         from sergey import build_still_life, build_computer
+        from jersey import build_jersey
+
+        part = "Карта путешествий Сергея"
+        x, z = 1.575, 1.837
+        w, h = 1.76, 0.99
+        box(dark, x, 2.907, z, w + 0.094, 0.068, h + 0.094, 1, 0.06)
+        frame(x, 2.852, z, w + 0.094, h + 0.094, 0.047, oak, 1)
+        frame(x, 2.836, z, w + 0.091, h + 0.091, 0.009, gold, 2)
+        frame(x, 2.836, z, w + 0.016, h + 0.016, 0.011, brass, 2)
+        quad(white, (x, 2.862, z), (w, 0, 0), (0, 0, h), 30, 0.032)
+        for side in (-1, 1):
+            cx = x + side * 0.33
+            rod(brass, (cx, 2.95, 2.56), (cx, 2.655, 2.56), 0.014, 2)
+        rod(gold, (x - 0.52, 2.655, 2.56), (x + 0.52, 2.655, 2.56), 0.038, 2)
+        box(ivory, x, 2.647, 2.527, 0.99, 0.034, 0.012, 4)
+        build_jersey(select_part, grid, ty)
 
         build_still_life(select_part, grid, rod, ring, cyl, soft, ty)
         build_computer(select_part, box, quad, cyl, rod, ring, soft)
@@ -1052,9 +1070,15 @@ for (label, c, k), items in sorted(groups.items(), key=lambda item: item[0][2]):
         p = p[:, [1, 0, 2]] * (1, -1, 1) + (0, 0.10, 0)
         n = n[:, [1, 0, 2]] * (1, -1, 1)
     if label == "Проигрыватель":
-        p[:, 0] = p[:, 0] * 0.78 + (-1.25 if slava else 0.78)
-        p[:, 1] = (p[:, 1] + 2.95) * 0.78 - 2.95
-        p[:, 2] *= 0.78
+        p *= .78
+        p[:, 1] -= 2.95 * (1 - .78)
+        if sergey:
+            # Rotate around the console centre and move to the portrait wall.
+            p[:, 0] = 1.575 - (p[:, 0] - 1.22 * .78)
+            p[:, 1] *= -1
+            n[:, :2] *= -1
+        else:
+            p[:, 0] += -1.25 if slava else .78
     me = bpy.data.meshes.new(label)
     me.from_pydata(p.tolist(), [], idx.tolist())
     me.update()

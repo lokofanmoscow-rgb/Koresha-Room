@@ -14,6 +14,7 @@ for path in [
     docs / "slava.bin",
     docs / "sergey.bin",
     docs / "buryatia.mp3",
+    docs / "svetlaya-polosa.mp3",
     *(docs / "art").glob("*"),
 ]:
     mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
@@ -22,14 +23,15 @@ for path in [
     )
 source = Path("src/viewer.js").read_text()
 for expression in [
-    '"art/" + type + ".jpg"',
+    '"art/loko.jpg?v=21"',
     '"art/" + name',
     '"room.bin?v=13"',
     '"valera.bin?v=13"',
     '"damir.bin?v=16"',
     '"slava.bin?v=20"',
-    '"sergey.bin?v=20"',
+    '"sergey.bin?v=21"',
     '"buryatia.mp3"',
+    '"svetlaya-polosa.mp3"',
 ]:
     assert expression in source
     key = expression.split("?v=")[0] + '"' if "?v=" in expression else expression
@@ -54,7 +56,7 @@ code = (
     + js
 )
 html = html.replace(
-    '<script defer src="room.js?v=20"></script>', "<script>" + code + "</script>"
+    '<script defer src="room.js?v=21"></script>', "<script>" + code + "</script>"
 )
 (build / "Koresha-Room.html").write_text(
     html + "<!--" + (docs / "credits.txt").read_text() + "-->"
