@@ -26,7 +26,7 @@ for expression in [
     '"room.bin?v=13"',
     '"valera.bin?v=13"',
     '"damir.bin?v=16"',
-    '"slava.bin?v=18"',
+    '"slava.bin?v=19"',
     '"buryatia.mp3"',
 ]:
     assert expression in source
@@ -52,7 +52,7 @@ code = (
     + js
 )
 html = html.replace(
-    '<script defer src="room.js?v=18"></script>', "<script>" + code + "</script>"
+    '<script defer src="room.js?v=19"></script>', "<script>" + code + "</script>"
 )
 (build / "Koresha-Room.html").write_text(
     html + "<!--" + (docs / "credits.txt").read_text() + "-->"

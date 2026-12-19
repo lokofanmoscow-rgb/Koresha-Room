@@ -49,7 +49,7 @@ tau = 2 * pi
 # Material layer numbers are shared with viewer.js and bake.cpp
 maps = {
     10: "friends.jpg",
-    11: "courtyard.jpg"
+    11: "titan-yard.jpg"
     if slava
     else "damir.jpg"
     if damir
@@ -68,7 +68,7 @@ maps = {
     21: "referee.jpg",
     28: "zenit.jpg" if slava else "rubin.jpg" if damir else "city.jpg",
     29: "titan.jpg" if slava else "spartak.jpg" if damir else "zenit.jpg",
-    30: "ninja.jpg" if slava else "rice.jpg" if damir else "naruto.jpg",
+    30: "naruto-event.jpg" if slava else "rice.jpg" if damir else "naruto.jpg",
     39: "bag.png",
 }
 
@@ -321,7 +321,7 @@ for y, dy, z, dz in [
 part = "Окно • пятый этаж"
 quad(
     white,
-    (-3.25, 0.575, 1.87 if slava else 1.82 if damir else 1.75 if valera else 1.88),
+    (-3.165, 0.575, 2.165) if slava else (-3.25, 0.575, 1.82 if damir else 1.75 if valera else 1.88),
     (0, 3.45, 0),
     (0, 0, 2.56 if slava else 2.38),
     11,

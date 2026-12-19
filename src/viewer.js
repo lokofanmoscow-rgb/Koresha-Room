@@ -26,9 +26,9 @@ const galleries = [
   [],
   ["city", "zenit", "naruto"],
   ["rubin", "spartak", "rice"],
-  ["zenit", "titan", "ninja"],
+  ["zenit", "titan", "naruto-event"],
 ];
-const viewsOutside = ["landscape", "valera", "damir", "courtyard"];
+const viewsOutside = ["landscape", "valera", "damir", "titan-yard"];
 const maps = [
   "friends.jpg",
   "landscape.jpg",
@@ -45,7 +45,7 @@ const maps = [
   "valera.jpg",
   "damir.jpg",
   "bag.png",
-  "courtyard.jpg",
+  "titan-yard.jpg",
   ...new Set(galleries.flat().map((name) => name + ".jpg")),
 ];
 const vertexShader = `
@@ -869,8 +869,8 @@ function show(type, id) {
       landscape: "Вид из окна",
       valera: "Вид из окна Валеры",
       damir: "Вид из окна Дамира",
-      courtyard: "Вид из окна Славы • Двор у Титана",
-      ninja: "Наруто • Японская афиша 2017 года",
+      "titan-yard": "Вид из окна Славы • Двор у Титана",
+      "naruto-event": "Наруто • Афиша по мотивам 全忍集結 4",
       titan: "Атака титанов • Финальный сезон",
       rubin: "Рубин Казань",
       spartak: "Спартак Москва",
@@ -1172,7 +1172,7 @@ async function start() {
     geometryBytes("room.bin?v=13"),
     geometryBytes("valera.bin?v=13"),
     geometryBytes("damir.bin?v=16"),
-    geometryBytes("slava.bin?v=18"),
+    geometryBytes("slava.bin?v=19"),
     ...maps.map(async (name) => {
       const t = await loader.loadAsync("art/" + name);
       if (name === "wood.jpg") t.wrapS = t.wrapT = T.RepeatWrapping;
