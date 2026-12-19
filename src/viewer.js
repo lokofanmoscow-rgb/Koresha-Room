@@ -176,11 +176,13 @@ const fragmentShader = `
       highlight=vec3(.98,.91,.72)*(.14*gloss+.07*fres);
       grain=.018;
     #else
-      float toast=.65*pores+.35*noise2(st*132.);
-      col*=mix(vec3(.48,.29,.26),vec3(1.33,1.41,1.41),smoothstep(.21,.76,toast));
-      col*=.44+.40*smoothstep(.16,.42,pores);
-      highlight=vec3(1.,.79,.61)*(.12*gloss+.52*smoothstep(.71,.91,pores));
-      grain=.065;
+      // Uneven browning, tiny dark air pockets and a light sheen of oil.
+      float toast=.65*noise2(st*111.)+.35*noise2(st*58.);
+      float crumb=noise2(st*308.);
+      col*=mix(vec3(.58,.42,.34),vec3(1.17,1.25,1.31),smoothstep(.2,.8,toast));
+      col*=(.73+.43*pores)*(.39+.61*smoothstep(.18,.37,crumb));
+      highlight=vec3(1.,.79,.61)*(.12*gloss+.27*smoothstep(.73,.92,pores));
+      grain=.033;
     #endif
   #endif
   #if K==34 || K==35
@@ -1169,7 +1171,7 @@ async function start() {
     geometryBytes("room.bin?v=13"),
     geometryBytes("valera.bin?v=13"),
     geometryBytes("damir.bin?v=16"),
-    geometryBytes("slava.bin?v=16"),
+    geometryBytes("slava.bin?v=17"),
     ...maps.map(async (name) => {
       const t = await loader.loadAsync("art/" + name);
       if (name === "wood.jpg") t.wrapS = t.wrapT = T.RepeatWrapping;
