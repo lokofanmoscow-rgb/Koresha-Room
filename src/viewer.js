@@ -1,7 +1,7 @@
 import * as T from "three";
 import { gunzipSync } from "fflate";
 import { vinyl } from "./vinyl.js";
-import { openBook } from "./book.js";
+import { openBook, prepareBook } from "./book.js";
 const $ = (s) => document.querySelector(s);
 const canvas = $("#scene"),
   pin = $("#pin"),
@@ -625,7 +625,8 @@ async function start() {
   renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false });
   const loader = new T.TextureLoader();
   const done = () => $("#wait progress").value++;
-  const [data, ...textures] = await Promise.all([
+  const [, data, ...textures] = await Promise.all([
+    prepareBook((name) => "art/" + name).then(done),
     fetch("room.bin?v=7").then((r) => {
       if (!r.ok) throw Error("Missing geometry");
       done();

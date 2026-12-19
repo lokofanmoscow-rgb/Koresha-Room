@@ -595,25 +595,34 @@ progress {
   aspect-ratio: 1;
   overflow: hidden;
   box-shadow: 0 1px 5px #41230144;
-  background-image: url(art/album.jpg);
-  background-size: 202% 202%;
 }
-.selfie {
-  background-position: 0.5% 0.5%;
+.print img {
+  position: absolute;
+  width: 202%;
+  pointer-events: none;
 }
-.toast {
-  background-position: 99.5% 0.5%;
+.selfie img {
+  left: -0.5%;
+  top: -0.5%;
 }
-.kitten {
-  background-position: 99.5% 99.5%;
+.toast img {
+  right: -0.5%;
+  top: -0.5%;
 }
-.stamp {
-  background: url(art/stamp.jpg) center/cover;
+.kitten img {
+  right: -0.5%;
+  bottom: -0.5%;
+}
+.stamp img {
+  inset: 0;
+  width: 100%;
 }
 .logo {
-  background-position: 0.5% 116%;
-  background-repeat: no-repeat;
   background-color: black;
+}
+.logo img {
+  left: -0.5%;
+  bottom: 16%;
 }
 .logo span {
   position: absolute;
@@ -640,21 +649,22 @@ progress {
     sans-serif;
   text-align: center;
 }
-.snow,
-.balloon,
-.hand {
-  background-image: url(art/pub.jpg);
-  background-repeat: no-repeat;
-}
 .snow {
   aspect-ratio: 1.42;
-  background-size: 101% auto;
-  background-position: center top;
+}
+.snow img {
+  left: -0.5%;
+  top: 0;
+  width: 101%;
 }
 .balloon {
   aspect-ratio: 0.79;
-  background-size: 203% auto;
-  background-position: left 88%;
+}
+.balloon img {
+  width: 203%;
+  left: 0;
+  top: 88%;
+  transform: translateY(-88%);
 }
 .tactics {
   transform: translateY(-4%);
@@ -670,8 +680,11 @@ progress {
   width: 66%;
   aspect-ratio: 0.67;
   margin: 0 auto 6%;
-  background-size: 203% auto;
-  background-position: right bottom;
+}
+.hand img {
+  width: 203%;
+  right: 0;
+  bottom: 0;
 }
 .folio {
   position: absolute;

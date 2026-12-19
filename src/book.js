@@ -28,18 +28,41 @@ const card = `<svg class="playing-card" viewBox="0 0 180 260" role="img" aria-la
 </svg>`;
 const contents = [
   '<div class="emboss"><span>♢</span><strong>ЛЕТОПИСЬ<br>КОРЕШЕЙ</strong><small>◆</small></div>',
-  '<div class="print selfie" role="img" aria-label="Четверо друзей на ночной улице"></div>',
+  '<div class="print selfie"><img data-file="album.jpg" alt="Четверо друзей на ночной улице"></div>',
   '<strong class="name">MEHMET<br>YILMAZ</strong>',
-  '<div class="print toast" role="img" aria-label="Ржаные гренки"></div>',
-  '<div class="print stamp" role="img" aria-label="Красно-синий плакат"></div>',
-  '<div class="print logo"><span>Контора пидорасов</span></div>',
-  '<div class="print kitten" role="img" aria-label="Рыжий котёнок"></div>',
+  '<div class="print toast"><img data-file="album.jpg" alt="Ржаные гренки"></div>',
+  '<div class="print stamp"><img data-file="stamp.jpg" alt="Красно-синий плакат"></div>',
+  '<div class="print logo"><img data-file="album.jpg" alt="М.Видео"><span>Контора пидорасов</span></div>',
+  '<div class="print kitten"><img data-file="album.jpg" alt="Рыжий котёнок"></div>',
   card,
   '<strong class="quantum">КВАНТОВОЕ<br>БЕССМЕРТИЕ</strong>',
-  '<div class="print snow" role="img" aria-label="Собака в снегу"></div>',
-  '<div class="print balloon" role="img" aria-label="Друг с белым воздушным шаром"></div>',
-  '<figure class="tactics"><div class="print hand" role="img" aria-label="Рука у края стола"></div><figcaption>ТАКТИКА ПРИГОЖИНА</figcaption></figure>',
+  '<div class="print snow"><img data-file="pub.jpg" alt="Собака в снегу"></div>',
+  '<div class="print balloon"><img data-file="pub.jpg" alt="Друг с белым воздушным шаром"></div>',
+  '<figure class="tactics"><div class="print hand"><img data-file="pub.jpg" alt="Рука у края стола"></div><figcaption>ТАКТИКА ПРИГОЖИНА</figcaption></figure>',
 ];
+
+// Keep the decoded photo elements on their original pages across page turns.
+const leaves = contents.map((html, n) => {
+  const leaf = document.createElement("div");
+  leaf.className = "leaf";
+  leaf.dataset.page = n;
+  leaf.innerHTML = html + (n ? `<small class="folio">${n}</small>` : "");
+  return leaf;
+});
+
+export async function prepareBook(assetUrl) {
+  await Promise.all(
+    leaves.map(async (leaf) => {
+      const img = leaf.querySelector("img");
+      if (!img) return;
+      img.decoding = "sync";
+      img.draggable = false;
+      img.src = assetUrl(img.dataset.file);
+      await img.decode();
+    }),
+  );
+}
+
 // The cover and first page stand alone. Pair the remaining pages in order.
 const spreads = [[0], [1]];
 for (let n = 2; n < contents.length; n += 2)
@@ -51,12 +74,7 @@ function paint(i) {
   const pages = spreads[i];
   volume.dataset.layout =
     i === 0 ? "cover" : pages.length === 1 ? "single" : "pair";
-  volume.innerHTML = pages
-    .map(
-      (n) =>
-        `<div class="leaf" data-page="${n}">${contents[n]}${n ? '<small class="folio">' + n + "</small>" : ""}</div>`,
-    )
-    .join("");
+  volume.replaceChildren(...pages.map((n) => leaves[n]));
   previous.disabled = !i;
   next.setAttribute(
     "aria-label",

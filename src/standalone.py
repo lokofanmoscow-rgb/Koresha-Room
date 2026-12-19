@@ -23,15 +23,11 @@ js = subprocess.check_output(
     input=source.encode(),
 ).decode()
 css = (docs / "room.css").read_text().replace("url(art/friends.jpg)", "var(--friends)")
-for name in ("album.jpg", "stamp.jpg", "pub.jpg"):
-    url = f"url(art/{name})"
-    assert url in css
-    css = css.replace(url, f"url({assets.pop('art/' + name)})")
 html = (
     (docs / "index.html")
     .read_text()
     .replace(
-        '<link rel="stylesheet" href="room.css?v=8" />', "<style>" + css + "</style>"
+        '<link rel="stylesheet" href="room.css?v=9" />', "<style>" + css + "</style>"
     )
 )
 code = (
@@ -41,7 +37,7 @@ code = (
     + js
 )
 html = html.replace(
-    '<script defer src="room.js?v=8"></script>', "<script>" + code + "</script>"
+    '<script defer src="room.js?v=9"></script>', "<script>" + code + "</script>"
 )
 (build / "Koresha-Room.html").write_text(
     html + "<!--" + (docs / "credits.txt").read_text() + "-->"
