@@ -37,8 +37,8 @@ for expression in [
     '"backrooms.bin?v=23"',
     '"buryatia.mp3"',
     '"svetlaya-polosa.mp3"',
-    '"handprint.mp3"',
-    '"people-in-san-jose.mp3"',
+    '"handprint.mp3?v=25"',
+    '"people-in-san-jose.mp3?v=25"',
 ]:
     assert expression in source
     key = expression.split("?v=")[0] + '"' if "?v=" in expression else expression
@@ -63,7 +63,7 @@ code = (
     + js
 )
 html = html.replace(
-    '<script defer src="room.js?v=24"></script>', "<script>" + code + "</script>"
+    '<script defer src="room.js?v=25"></script>', "<script>" + code + "</script>"
 )
 (build / "Koresha-Room.html").write_text(
     html + "<!--" + (docs / "credits.txt").read_text() + "-->"

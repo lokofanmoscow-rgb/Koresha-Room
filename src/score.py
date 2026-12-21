@@ -10,18 +10,14 @@ parser.add_argument("people", type=Path)
 args = parser.parse_args()
 
 
-def encode(source, name, title, start, duration, gain):
-    # The originals measure -9.6 and -12.4 LUFS. Keep the internal dynamics
-    # intact and let the quiet tails fall into the continuous ballast hum.
-    filters = (
-        f"atrim=start={start}:duration={duration},asetpts=PTS-STARTPTS,"
-        f"volume={gain}dB,afade=t=in:d=0.1,afade=t=out:st={duration - 1}:d=1"
-    )
+def extract(source, name, title, start, duration):
+    # Keep the original MP3 frames. Level matching and fades happen in the
+    # player, so trimming the quiet ends needs no second lossy encode.
     subprocess.run(
         [
-            "ffmpeg", "-v", "error", "-y", "-i", source,
-            "-map", "0:a:0", "-map_metadata", "-1", "-af", filters,
-            "-c:a", "libmp3lame", "-b:a", "192k",
+            "ffmpeg", "-v", "error", "-y", "-ss", str(start), "-i", source,
+            "-t", str(duration), "-map", "0:a:0", "-map_metadata", "-1",
+            "-c:a", "copy",
             "-metadata", "artist=Kane Parsons", "-metadata", f"title={title}",
             f"docs/{name}.mp3",
         ],
@@ -29,5 +25,5 @@ def encode(source, name, title, start, duration, gain):
     )
 
 
-encode(args.handprint, "handprint", "Handprint", 2.8, 306, -2.8)
-encode(args.people, "people-in-san-jose", "People In San Jose", 0.4, 232, 0)
+extract(args.handprint, "handprint", "Handprint", 2.8, 306)
+extract(args.people, "people-in-san-jose", "People In San Jose", 0.4, 232)

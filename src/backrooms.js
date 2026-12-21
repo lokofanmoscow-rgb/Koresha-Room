@@ -39,10 +39,6 @@ function ballasts(ctx) {
     [60, 0.022],
     [120, 0.033],
     [120.38, 0.009],
-    [240, 0.009],
-    [360, 0.005],
-    [600, 0.002],
-    [960, 0.001],
   ]) {
     const node = ctx.createOscillator(),
       amp = ctx.createGain();
@@ -60,9 +56,17 @@ export function mazeSound(ctx, tracks, failed) {
   const hum = ballasts(ctx);
   const score = new Audio();
   score.preload = "auto";
+  // Soften the top octave without cutting the body of the score.
+  const treble = ctx.createBiquadFilter();
+  treble.type = "highshelf";
+  treble.frequency.value = 6500;
+  treble.gain.value = -3;
   const mix = ctx.createGain();
   mix.gain.value = 0;
-  ctx.createMediaElementSource(score).connect(mix).connect(ctx.destination);
+  ctx.createMediaElementSource(score)
+    .connect(treble)
+    .connect(mix)
+    .connect(ctx.destination);
 
   let index = -1;
   let playing = false;
@@ -72,16 +76,23 @@ export function mazeSound(ctx, tracks, failed) {
 
   function select(next) {
     index = next;
-    score.src = tracks[index];
+    mix.gain.setValueAtTime(0, ctx.currentTime);
+    score.src = tracks[index].src;
   }
-  function play() {
+  async function play() {
     const id = ++attempt;
     waitingForTap = false;
-    score.play().catch((error) => {
+    try {
+      // Start the fade once playback has actually begun, even on slow loads.
+      await score.play();
+      if (id !== attempt || !playing) return;
+      const level = 0.34 * 10 ** (tracks[index].trimDb / 20);
+      mix.gain.setTargetAtTime(level, ctx.currentTime, 0.16);
+    } catch (error) {
       if (id !== attempt || !playing) return;
       if (error.name === "NotAllowedError") waitingForTap = true;
       else failed();
-    });
+    }
   }
   score.onended = () => {
     if (!playing) return;
@@ -102,8 +113,7 @@ export function mazeSound(ctx, tracks, failed) {
     if (score.error) select(index);
     else if (score.ended) select(1 - index);
     playing = true;
-    hum.gain.setTargetAtTime(0.32, ctx.currentTime, 0.075);
-    mix.gain.setTargetAtTime(0.35, ctx.currentTime, 0.24);
+    hum.gain.setTargetAtTime(0.08, ctx.currentTime, 0.1);
     play();
   }
   function stop(leaving) {

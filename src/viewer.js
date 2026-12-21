@@ -1512,7 +1512,8 @@ function updateAmbient() {
 }
 function setupAudio() {
   try {
-    ctx = new AudioContext();
+    // Give the audio thread more headroom while WebGL is drawing the maze.
+    ctx = new AudioContext({ latencyHint: "playback" });
     ambient = ctx.createGain();
     ambient.gain.value = 0;
     ambient.connect(ctx.destination);
@@ -1526,7 +1527,11 @@ function labyrinthAudio() {
   if (!mazeAudio) {
     mazeAudio = mazeSound(
       ctx,
-      ["handprint.mp3", "people-in-san-jose.mp3"],
+      // The originals measure -9.6 and -12.4 LUFS respectively.
+      [
+        { src: "handprint.mp3?v=25", trimDb: -2.8 },
+        { src: "people-in-san-jose.mp3?v=25", trimDb: 0 },
+      ],
       () => {
         mazeEnabled = false;
         syncSound();
