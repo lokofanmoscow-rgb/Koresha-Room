@@ -13,8 +13,11 @@ def diff(a):
     return x.tobytes()
 
 
+maze = "--backrooms" in sys.argv
 with gzip.open(
-    "docs/sergey.bin"
+    "docs/backrooms.bin"
+    if maze
+    else "docs/sergey.bin"
     if "--sergey" in sys.argv
     else "docs/slava.bin"
     if "--slava" in sys.argv
@@ -27,7 +30,9 @@ with gzip.open(
     6,
 ) as f:
     f.write(struct.pack("<II", nv, nq))
-    f.write(diff(np.rint(v[:, :3] * 9000).astype("<i2")))
+    # The labyrinth needs millimetre precision over a much larger footprint.
+    scale = 2000 if maze else 9000
+    f.write(diff(np.rint(v[:, :3] * scale).astype("<i4" if maze else "<i2")))
     f.write(diff(np.rint(v[:, 3:6] * 127).astype("i1")))
     f.write(diff(np.rint(v[:, 6:8] * 65535).astype("<u2")))
     f.write(v[:, 8:12].astype("u1").T.tobytes())
@@ -35,3 +40,7 @@ with gzip.open(
     # quads from each regular patch share a row stride
     f.write(diff(q[:, [0]]))
     f.write((q[:, 3] - q[:, 0]).astype("<u2").tobytes())
+    if maze:
+        # Colliders follow the index buffer, as local-space min/max pairs.
+        with open("build/walls.bin", "rb") as boxes:
+            f.write(boxes.read())

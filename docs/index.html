@@ -13,7 +13,7 @@
       content="Четыре портрета, две банки и один чек. Загляни в комнату корешей."
     />
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="room.css?v=20" />
+    <link rel="stylesheet" href="room.css?v=23" />
   </head>
   <body>
     <canvas
@@ -119,6 +119,7 @@
       <button id="close" aria-label="Закрыть">×</button>
       <section id="instructions">
         <h2>Как осмотреться</h2>
+        <button id="returnToTape" hidden>Вернуться к синему контуру</button>
         <fieldset id="direction">
           <legend>Что движется за пальцем?</legend>
           <label
@@ -160,6 +161,11 @@
           автоматически. Выйти раньше можно клавишей Esc.
         </p>
         <p>
+          Слева от портрета Сергея пройдите прямо сквозь стену между
+          синими полосами. Чтобы вернуться из Закулисья, пройдите
+          через тот же контур у горы мебели. Кнопка звука включает гул ламп.
+        </p>
+        <p>
           В общей комнате кнопки внизу перенесут к предметам. Нажмите на
           портрет или афишу, чтобы рассмотреть их поближе.
         </p>
@@ -178,8 +184,8 @@
     </dialog>
     <div id="wait">
       <div>Комната корешей</div>
-      <progress max="36" value="0"></progress>
+      <progress max="40" value="0"></progress>
     </div>
-    <script defer src="room.js?v=22"></script>
+    <script defer src="room.js?v=23"></script>
   </body>
 </html>

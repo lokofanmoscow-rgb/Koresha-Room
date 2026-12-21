@@ -668,7 +668,7 @@ def plant(x, y, z, s):
             grid(random.choice(["355f26", "547932", "264724", "819441"]), p, 7)
 
 
-plant(-2.282, 2.248, 0.012, 1.13)
+plant(-2.505 if sergey else -2.282, 2.248, 0.012, 1.13)
 if not private:
     plant(-2.344, -2.262, 0.012, 1.42)
 part = "Портрет судьи"
@@ -941,6 +941,11 @@ if private:
     if sergey:
         from sergey import build_still_life, build_computer
         from jersey import build_jersey
+
+        from threshold import tape
+
+        part = "Закулисье • малярная лента"
+        tape(grid, inside=False)
 
         part = "Карта путешествий Сергея"
         x, z = 1.575, 1.837

@@ -3,6 +3,7 @@ import {
   scanTime,
   duration as signalDuration,
 } from "./terminal.js";
+import { ballasts, moveInMaze, mazeShader, seam } from "./backrooms.js";
 import * as T from "three";
 import { gunzipSync } from "fflate";
 import { vinyl } from "./vinyl.js";
@@ -61,6 +62,9 @@ const maps = [
   "stadium.jpg",
   "brews.jpg",
   "jersey.png",
+  "flock.webp",
+  "pile.webp",
+  "baffle.webp",
   ...new Set(galleries.flat().map((name) => name + ".jpg")),
 ];
 const vertexShader = `
@@ -118,6 +122,10 @@ const fragmentShader = `
     float perforation=cos(weave.y*18.85)*cos(weave.x*31.416);
     col*=.975+.033*rib+.034*fine*(thread*rib+perforation*(1.-rib));
     grain=.035;
+  #endif
+  #if K==51
+    // Creases where the painter's tape bends around the dado rail.
+    col*=.78+.22*abs(n.y)+.04*sin(23.*P.z+9.*P.x);
   #endif
   #if K==48
     gl_FragColor=vec4(texture2D(pic,U).rgb,1.);return;
@@ -274,6 +282,7 @@ const titles = [
   "Комната Дамира",
   "Комната Славы",
   "Комната Сергея",
+  "Закулисье",
 ];
 const portal = $("#portal");
 const monitor = createMonitor();
@@ -331,6 +340,7 @@ let active = 0,
   focusBay = 0,
   focusLevel = 0;
 function decode(bytes, textures, index) {
+  const maze = index === 5;
   let cursor = 0;
   function read(type, n) {
     const a = new type(
@@ -350,12 +360,12 @@ function decode(bytes, textures, index) {
       const a = read(type, nv);
       for (let i = 0; i < nv; i++) {
         if (delta && i) a[i] += a[i - 1];
-        data[i * stride + c] = packed ? a[i] : a[i] / 9000;
+        data[i * stride + c] = packed ? a[i] : a[i] / (maze ? 2000 : 9000);
       }
     }
     geometry.setAttribute(name, new T.BufferAttribute(data, stride, packed));
   }
-  attribute("position", Int16Array, 3, true);
+  attribute("position", maze ? Int32Array : Int16Array, 3, true);
   attribute("normal", Int8Array, 3, true);
   attribute("uv", Uint16Array, 2, true);
   attribute("tint", Uint8Array, 3);
@@ -376,13 +386,22 @@ function decode(bytes, textures, index) {
       materials.push(
         new T.ShaderMaterial({
           vertexShader,
-          fragmentShader,
+          fragmentShader: maze ? mazeShader : fragmentShader,
           defines: { K: k },
-          side: T.DoubleSide,
+          side: maze && k >= 52 && k <= 55 ? T.FrontSide : T.DoubleSide,
           uniforms: {
             pic: {
-              value:
-                k === 49
+              value: maze
+                ? textures[
+                    maps.indexOf(
+                      k === 52
+                        ? "flock.webp"
+                        : k === 54
+                          ? "baffle.webp"
+                          : "pile.webp",
+                    )
+                  ]
+                : k === 49
                   ? textures[maps.indexOf("jersey.png")]
                   : k === 48
                     ? monitor.texture
@@ -410,7 +429,10 @@ function decode(bytes, textures, index) {
   geometry.setIndex(new T.BufferAttribute(triangles, 1));
   const mesh = new T.Mesh(geometry, materials);
   mesh.rotation.z = index ? PI : 0;
-  mesh.position.y = -5.9 * index;
+  if (maze) {
+    mesh.position.set(seam.x, seam.y, 0);
+    mesh.userData.walls = read(Float32Array, (bytes.byteLength - cursor) / 4);
+  } else mesh.position.y = -5.9 * index;
   scene.add(mesh);
   // A room may have both a connecting door and an independent cupboard.
   // Submeshes share all vertex/index buffers with the stationary geometry.
@@ -600,6 +622,11 @@ function pose(i) {
       -0.077,
       clamp((360 / PI) * Math.atan(max(0.715, 0.76 / ratio)), 55, 134),
     ],
+    // Hidden crossing, the landing, a view back towards the tape, and the long hall.
+    [seam.x, thin ? -23.21 : -23.84, 1.49, PI, -0.106, thin ? 89 : 63],
+    [seam.x, seam.y - 0.43, 1.52, PI, -0.047, thin ? 89 : 65],
+    [seam.x, seam.y - 2.65, 1.5, 0, -0.108, thin ? 88 : 63],
+    [seam.x - 12.9, seam.y - 5.3, 1.52, PI, -0.045, thin ? 90 : 66],
   ];
   return poses[i];
 }
@@ -632,6 +659,12 @@ function showRooms(indices) {
 function switchRoom(index) {
   active = index;
   showRooms([index]);
+  camera.far = index === 5 ? 80 : 20;
+  document.body.classList.toggle("backrooms", index === 5);
+  $("#returnToTape").hidden = index !== 5;
+  $("#sound").setAttribute("aria-label", index === 5 ? "Гул ламп" : "Музыка");
+  $("#sound").title = index === 5 ? "Гул ламп" : "Музыка";
+  updateAmbient();
   document.body.classList.toggle("valera", index === 1);
   document.body.classList.toggle("damir", index === 2);
   document.body.classList.toggle("slava", index === 3);
@@ -818,6 +851,23 @@ function resize() {
 const keys = new Set();
 let touchX = 0,
   touchY = 0;
+function slip(to) {
+  switchRoom(to);
+  y = seam.y + (to === 5 ? -0.28 : 0.28);
+  fov = clamp(
+    fov,
+    innerWidth < innerHeight ? 80 : 60,
+    innerWidth < innerHeight ? 98 : 78,
+  );
+  const previousPitch = pitch;
+  pitch = clamp(pitch, -0.25, 0.25);
+  if (drag) drag.pitch += pitch - previousPitch;
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+    $(".shade").animate(
+      [{ backgroundColor: "#201705bb" }, { backgroundColor: "transparent" }],
+      { duration: 245, easing: "ease-out" },
+    );
+}
 function walk(dt) {
   let right =
     touchX +
@@ -829,10 +879,19 @@ function walk(dt) {
     +(keys.has("KeyS") || keys.has("ArrowDown"));
   if (!right && !front) return;
   manual();
-  const speed = (dt * 1.65) / max(1, hypot(right, front));
+  const speed =
+    (dt * (active === 5 ? 2.12 : 1.65)) / max(1, hypot(right, front));
+  const dx = speed * (right * cos(yaw) + front * sin(yaw));
+  const dy = speed * (front * cos(yaw) - right * sin(yaw));
+  if (active === 5) {
+    [x, y] = moveInMaze(x, y, dx, dy, rooms[5].userData.walls);
+    if (y >= seam.y - 0.095) slip(4);
+    z += (1.52 - z) * dt * 4;
+    return;
+  }
   if (active) {
     const oldX = x;
-    x = clamp(x + speed * (right * cos(yaw) + front * sin(yaw)), -2.61, 2.5);
+    x = clamp(x + dx, -2.61, 2.5);
     const origin = -active * 5.9;
     let back = x > 1.82 ? -1.86 : x < -1.68 || x > 0.61 ? -2.47 : -1.89;
     if (active === 2) {
@@ -843,13 +902,19 @@ function walk(dt) {
     }
     if (active === 3) back = x > 1.82 ? -1.86 : -2.47;
     if (active === 4) back = x > 1.82 ? -1.86 : x < -0.52 ? -2.02 : -2.47;
+    if (active === 4) {
+      if (y < origin - 2.47)
+        x = clamp(x, seam.x - seam.half, seam.x + seam.half);
+      if (Math.abs(x - seam.x) <= seam.half) back = -2.95;
+    }
     const player = active === 3 && x > -0.9 && x < 1.45;
     y = clamp(
-      y + speed * (front * cos(yaw) - right * sin(yaw)),
+      y + dy,
       origin + back,
       origin + (x > 1.82 ? 1.74 : player ? 1.97 : 2.35),
     );
     if (active === 4) {
+      if (y <= seam.y + 0.095) return slip(5);
       // Slide alongside the desk and chair instead of walking through them.
       for (const [halfWidth, front] of [
         [1.21, -21.77],
@@ -870,12 +935,8 @@ function walk(dt) {
     z += (1.46 - z) * dt * 4;
     return;
   }
-  x = clamp(x + speed * (right * cos(yaw) + front * sin(yaw)), -2.5, 2.32);
-  y = clamp(
-    y + speed * (front * cos(yaw) - right * sin(yaw)),
-    x < -0.76 ? -2.35 : x < 0.68 ? -2.59 : -2.06,
-    1.68,
-  );
+  x = clamp(x + dx, -2.5, 2.32);
+  y = clamp(y + dy, x < -0.76 ? -2.35 : x < 0.68 ? -2.59 : -2.06, 1.68);
   const dist = hypot(x, y + 0.48);
   if (dist < 0.9) {
     x *= 0.9 / dist;
@@ -1160,6 +1221,13 @@ function show(type, id) {
 const receipt = () => (near ? show("receipt") : go(1));
 pin.onclick = receipt;
 $("#help").onclick = () => show("help");
+$("#returnToTape").onclick = () => {
+  if (active !== 5) return;
+  modal.close();
+  keys.clear();
+  touchX = touchY = 0;
+  go(53, true);
+};
 const modeKey = "koresha.follow";
 const url = new URL(location.href);
 let follow = url.searchParams.get("follow");
@@ -1218,7 +1286,7 @@ function pointsAtMiniatures(a, b) {
   return active === 1 && ray.ray.intersectsBox(miniatures);
 }
 function pick(a, b) {
-  if (seated || crossing || pointsAtMiniatures(a, b)) return;
+  if (active === 5 || seated || crossing || pointsAtMiniatures(a, b)) return;
   const hit = ray.intersectObjects(
     scene.children.filter((m) => m.visible),
     true,
@@ -1418,18 +1486,27 @@ window.onblur = () => {
 // Quiet Rhodes-like chords, synthesized locally after an explicit tap.
 let ctx,
   ambient,
+  hum,
   timer,
   bar = 0;
 $("#vinyl").onclick = vinyl.toggle;
 function updateAmbient() {
-  if (ambient)
-    ambient.gain.setTargetAtTime(vinyl.playing ? 0 : 1, ctx.currentTime, 0.045);
+  if (!ambient) return;
+  if (active === 5 && !hum) hum = ballasts(ctx);
+  if (hum)
+    hum.gain.setTargetAtTime(active === 5 ? 1 : 0, ctx.currentTime, 0.075);
+  ambient.gain.setTargetAtTime(
+    vinyl.playing || active === 5 ? 0 : 1,
+    ctx.currentTime,
+    0.045,
+  );
 }
 vinyl.onchange = () => {
   updateAmbient();
   dirty = true;
 };
 function chords() {
+  if (active === 5) return;
   const notes = [
     [43, 55, 58, 62, 65],
     [39, 55, 58, 62, 67],
@@ -1460,7 +1537,7 @@ $("#sound").onclick = async () => {
     timer = null;
     await ctx.suspend();
   } else {
-    ambient.gain.value = vinyl.playing ? 0 : 1;
+    updateAmbient();
     await ctx.resume();
     chords();
     timer = setInterval(chords, 2800);
@@ -1478,24 +1555,28 @@ async function start() {
   renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false });
   const loader = new T.TextureLoader();
   const done = () => $("#wait progress").value++;
-  const [, data, extra, third, fourth, fifth, ...textures] = await Promise.all([
-    prepareBook(art).then(done),
-    geometryBytes("room.bin?v=13"),
-    geometryBytes("valera.bin?v=13"),
-    geometryBytes("damir.bin?v=22"),
-    geometryBytes("slava.bin?v=20"),
-    geometryBytes("sergey.bin?v=21"),
-    ...maps.map(async (name) => {
-      const t = await loader.loadAsync(art(name));
-      if (name === "wood.jpg") t.wrapS = t.wrapT = T.RepeatWrapping;
-      t.anisotropy = min(4, renderer.capabilities.getMaxAnisotropy());
-      done();
-      return t;
-    }),
-  ]);
-  [data, extra, third, fourth, fifth].forEach((bytes, index) => {
+  const [, data, extra, third, fourth, fifth, maze, ...textures] =
+    await Promise.all([
+      prepareBook(art).then(done),
+      geometryBytes("room.bin?v=13"),
+      geometryBytes("valera.bin?v=13"),
+      geometryBytes("damir.bin?v=22"),
+      geometryBytes("slava.bin?v=20"),
+      geometryBytes("sergey.bin?v=23"),
+      geometryBytes("backrooms.bin?v=23"),
+      ...maps.map(async (name) => {
+        const t = await loader.loadAsync(art(name));
+        if (name === "wood.jpg" || name.endsWith(".webp"))
+          t.wrapS = t.wrapT = T.RepeatWrapping;
+        t.anisotropy = min(4, renderer.capabilities.getMaxAnisotropy());
+        done();
+        return t;
+      }),
+    ]);
+  [data, extra, third, fourth, fifth, maze].forEach((bytes, index) => {
     const local = textures.slice();
-    local[1] = textures[maps.indexOf(viewsOutside[index] + ".jpg")];
+    if (index !== 5)
+      local[1] = textures[maps.indexOf(viewsOutside[index] + ".jpg")];
     rooms.push(decode(gunzipSync(bytes), local, index));
   });
   room = rooms[0];
@@ -1537,6 +1618,10 @@ async function start() {
     "sergey-vinyl": [4, 48],
     jersey: [4, 49],
     "sergey-map": [4, 50],
+    "sergey-wall": [4, 51],
+    backrooms: [5, 52],
+    "backrooms-return": [5, 53],
+    "backrooms-hall": [5, 54],
   };
   const requested = url.searchParams.get("view");
   const [index, initial] = Object.hasOwn(routes, requested)
