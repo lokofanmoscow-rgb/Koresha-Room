@@ -16,6 +16,8 @@ for path in [
     docs / "backrooms.bin",
     docs / "buryatia.mp3",
     docs / "svetlaya-polosa.mp3",
+    docs / "handprint.mp3",
+    docs / "people-in-san-jose.mp3",
     *(docs / "art").glob("*"),
 ]:
     mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
@@ -35,6 +37,8 @@ for expression in [
     '"backrooms.bin?v=23"',
     '"buryatia.mp3"',
     '"svetlaya-polosa.mp3"',
+    '"handprint.mp3"',
+    '"people-in-san-jose.mp3"',
 ]:
     assert expression in source
     key = expression.split("?v=")[0] + '"' if "?v=" in expression else expression
@@ -59,7 +63,7 @@ code = (
     + js
 )
 html = html.replace(
-    '<script defer src="room.js?v=23"></script>', "<script>" + code + "</script>"
+    '<script defer src="room.js?v=24"></script>', "<script>" + code + "</script>"
 )
 (build / "Koresha-Room.html").write_text(
     html + "<!--" + (docs / "credits.txt").read_text() + "-->"

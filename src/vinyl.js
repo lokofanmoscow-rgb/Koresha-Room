@@ -200,4 +200,5 @@ async function tryPreview(session) {
     else failed();
   }
 }
+export { message as trackMessage };
 export const vinyl = { select, prepare, toggle, playing: false, onchange: () => {} };

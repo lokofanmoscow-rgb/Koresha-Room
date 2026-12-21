@@ -31,8 +31,7 @@ export function moveInMaze(x, y, dx, dy, walls) {
 }
 
 // A mains hum and a slow beat between two slightly detuned ballasts.
-// This shares the existing sound switch, including its initial muted state.
-export function ballasts(ctx) {
+function ballasts(ctx) {
   const gain = ctx.createGain();
   gain.gain.value = 0;
   gain.connect(ctx.destination);
@@ -53,6 +52,73 @@ export function ballasts(ctx) {
     node.start();
   }
   return gain;
+}
+
+// Reuse one streaming element for both tracks. Keeping the two masters in
+// decoded AudioBuffers would take about 190 MB on a phone.
+export function mazeSound(ctx, tracks, failed) {
+  const hum = ballasts(ctx);
+  const score = new Audio();
+  score.preload = "auto";
+  const mix = ctx.createGain();
+  mix.gain.value = 0;
+  ctx.createMediaElementSource(score).connect(mix).connect(ctx.destination);
+
+  let index = -1;
+  let playing = false;
+  let pauseTimer;
+  let waitingForTap = false;
+  let attempt = 0;
+
+  function select(next) {
+    index = next;
+    score.src = tracks[index];
+  }
+  function play() {
+    const id = ++attempt;
+    waitingForTap = false;
+    score.play().catch((error) => {
+      if (id !== attempt || !playing) return;
+      if (error.name === "NotAllowedError") waitingForTap = true;
+      else failed();
+    });
+  }
+  score.onended = () => {
+    if (!playing) return;
+    select(1 - index);
+    play();
+  };
+  function gesture() {
+    if (playing && waitingForTap) play();
+  }
+  // Start loading a single track on approach, without delaying the page.
+  function prepare() {
+    if (index < 0 && !pauseTimer) select(Math.random() < 0.5 ? 0 : 1);
+  }
+  function start() {
+    clearTimeout(pauseTimer);
+    pauseTimer = null;
+    prepare();
+    if (score.error) select(index);
+    else if (score.ended) select(1 - index);
+    playing = true;
+    hum.gain.setTargetAtTime(0.32, ctx.currentTime, 0.075);
+    mix.gain.setTargetAtTime(0.35, ctx.currentTime, 0.24);
+    play();
+  }
+  function stop(leaving) {
+    ++attempt;
+    playing = false;
+    clearTimeout(pauseTimer);
+    hum.gain.setTargetAtTime(0, ctx.currentTime, 0.06);
+    mix.gain.setTargetAtTime(0, ctx.currentTime, leaving ? 0.12 : 0.01);
+    if (leaving) index = -1;
+    pauseTimer = setTimeout(() => {
+      score.pause();
+      pauseTimer = null;
+    }, leaving ? 800 : 55);
+  }
+  return { prepare, start, stop, gesture };
 }
 
 export const mazeShader = `

@@ -3,10 +3,10 @@ import {
   scanTime,
   duration as signalDuration,
 } from "./terminal.js";
-import { ballasts, moveInMaze, mazeShader, seam } from "./backrooms.js";
+import { mazeSound, moveInMaze, mazeShader, seam } from "./backrooms.js";
 import * as T from "three";
 import { gunzipSync } from "fflate";
-import { vinyl } from "./vinyl.js";
+import { trackMessage, vinyl } from "./vinyl.js";
 import { openBook, prepareBook } from "./book.js";
 const $ = (s) => document.querySelector(s);
 const canvas = $("#scene"),
@@ -657,14 +657,15 @@ function showRooms(indices) {
   cabinet.pivot.visible = indices.includes(2);
 }
 function switchRoom(index) {
+  if (active === 5 && index !== 5) mazeAudio?.stop(true);
   active = index;
   showRooms([index]);
   camera.far = index === 5 ? 80 : 20;
   document.body.classList.toggle("backrooms", index === 5);
   $("#returnToTape").hidden = index !== 5;
-  $("#sound").setAttribute("aria-label", index === 5 ? "Гул ламп" : "Музыка");
-  $("#sound").title = index === 5 ? "Гул ламп" : "Музыка";
-  updateAmbient();
+  const label = index === 5 ? "Музыка Закулисья и гул ламп" : "Музыка";
+  sound.setAttribute("aria-label", label);
+  sound.title = label;
   document.body.classList.toggle("valera", index === 1);
   document.body.classList.toggle("damir", index === 2);
   document.body.classList.toggle("slava", index === 3);
@@ -674,6 +675,7 @@ function switchRoom(index) {
     index === 4 ? "Noize MC · Светлая полоса" : "Гимн Республики Бурятия",
     index === 4 ? "Светлая полоса" : "Включить гимн Бурятии",
   );
+  syncSound();
   $("nav").hidden = index !== 0;
   $("h1 span").textContent = titles[index];
   canvas.setAttribute(
@@ -915,6 +917,11 @@ function walk(dt) {
     );
     if (active === 4) {
       if (y <= seam.y + 0.095) return slip(5);
+      if (
+        ctx && mazeEnabled && dy < 0 &&
+        y < seam.y + 1.8 && Math.abs(x - seam.x) < 1
+      )
+        labyrinthAudio().prepare();
       // Slide alongside the desk and chair instead of walking through them.
       for (const [halfWidth, front] of [
         [1.21, -21.77],
@@ -1483,24 +1490,74 @@ window.onblur = () => {
   drag = null;
   touchX = touchY = 0;
 };
-// Quiet Rhodes-like chords, synthesized locally after an explicit tap.
-let ctx,
-  ambient,
-  hum,
-  timer,
-  bar = 0;
+// The two sides of the taped wall have independent speaker settings.
+// Each page load starts with sound enabled, without persisting an old mute.
+let ctx, ambient, mazeAudio, timer;
+let roomEnabled = true;
+let mazeEnabled = true;
+let bar = 0;
+const sound = $("#sound");
 $("#vinyl").onclick = vinyl.toggle;
 function updateAmbient() {
   if (!ambient) return;
-  if (active === 5 && !hum) hum = ballasts(ctx);
-  if (hum)
-    hum.gain.setTargetAtTime(active === 5 ? 1 : 0, ctx.currentTime, 0.075);
-  ambient.gain.setTargetAtTime(
-    vinyl.playing || active === 5 ? 0 : 1,
-    ctx.currentTime,
-    0.045,
-  );
+  const audible = roomEnabled && active !== 5 && !vinyl.playing;
+  ambient.gain.setTargetAtTime(audible ? 1 : 0, ctx.currentTime, 0.055);
+  if (!audible || ctx.state !== "running") {
+    clearInterval(timer);
+    timer = null;
+  } else if (!timer) {
+    chords();
+    timer = setInterval(chords, 2800);
+  }
 }
+function setupAudio() {
+  try {
+    ctx = new AudioContext();
+    ambient = ctx.createGain();
+    ambient.gain.value = 0;
+    ambient.connect(ctx.destination);
+    ctx.onstatechange = updateAmbient;
+  } catch {
+    // Audio may be disabled or unavailable. The rooms remain usable.
+    sound.hidden = true;
+  }
+}
+function labyrinthAudio() {
+  if (!mazeAudio) {
+    mazeAudio = mazeSound(
+      ctx,
+      ["handprint.mp3", "people-in-san-jose.mp3"],
+      () => {
+        mazeEnabled = false;
+        syncSound();
+        trackMessage("Не удалось загрузить музыку. Нажмите на динамик ещё раз.");
+      },
+    );
+  }
+  return mazeAudio;
+}
+function syncSound() {
+  const inside = active === 5;
+  const enabled = inside ? mazeEnabled : roomEnabled;
+  sound.setAttribute("aria-pressed", enabled);
+  if (!ctx) return;
+  if (enabled && ctx.state !== "running") ctx.resume();
+  updateAmbient();
+  if (inside) {
+    if (enabled) labyrinthAudio().start();
+    else mazeAudio?.stop(false);
+  }
+}
+// Some mobile browsers only unlock audio during a trusted interaction.
+function unlockAudio(event) {
+  if (!ctx || sound.contains(event.target)) return;
+  if ((active === 5 ? mazeEnabled : roomEnabled) && ctx.state !== "running")
+    ctx.resume();
+  if (active === 5) mazeAudio?.gesture();
+}
+for (const type of ["pointerdown", "pointerup", "touchend", "keydown", "click"])
+  window.addEventListener(type, unlockAudio, { passive: true });
+
 vinyl.onchange = () => {
   updateAmbient();
   dirty = true;
@@ -1526,23 +1583,12 @@ function chords() {
     o.stop(at + 4.5);
   });
 }
-$("#sound").onclick = async () => {
-  if (!ctx) {
-    ctx = new AudioContext();
-    ambient = ctx.createGain();
-    ambient.connect(ctx.destination);
-  }
-  if (timer) {
-    clearInterval(timer);
-    timer = null;
-    await ctx.suspend();
-  } else {
-    updateAmbient();
-    await ctx.resume();
-    chords();
-    timer = setInterval(chords, 2800);
-  }
-  $("#sound").setAttribute("aria-pressed", !!timer);
+sound.onclick = () => {
+  if (active === 5) {
+    mazeEnabled = !mazeEnabled;
+    trackMessage("");
+  } else roomEnabled = !roomEnabled;
+  syncSound();
 };
 async function geometryBytes(path) {
   const response = await fetch(path);
@@ -1627,6 +1673,7 @@ async function start() {
   const [index, initial] = Object.hasOwn(routes, requested)
     ? routes[requested]
     : [0, 0];
+  setupAudio();
   switchRoom(index);
   view = initial;
   resize();
