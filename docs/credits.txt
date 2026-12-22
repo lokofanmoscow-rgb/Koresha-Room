@@ -64,6 +64,8 @@ SOFTWARE.
 Mongolian flag adapted from flag-icons (mn.svg).
 Flags of Tatarstan, Buryatia and Moscow (rider on shield) from
 @russian-flags/regions 1.0.2 (ta.svg, bu.svg, mow.svg).
+The small coat of arms of Saint Petersburg uses the crossed anchors and
+sceptre from the same package (spe.svg) on a shaped shield.
 Official state and municipal symbols, Russian Civil Code art. 1259(6).
 
 Комната Славы

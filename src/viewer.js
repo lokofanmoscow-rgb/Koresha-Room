@@ -87,6 +87,7 @@ const maps = [
   "petersburg.jpg",
   "kirill.jpg",
   "spaten.png",
+  "spe.png",
   ...new Set(galleries.flat().map((name) => name + ".jpg")),
 ];
 const vertexShader = `
@@ -127,7 +128,7 @@ const fragmentShader = `
   vec3 col=C;
   float speck=hash(floor(gl_FragCoord.xy))-.5;
   float grain=.027;
-  #if (K >= 10 && K <= 21) || (K >= 28 && K <= 30) || K==39 || K==44 || K==45 || K==64 || K==65
+  #if (K >= 10 && K <= 21) || (K >= 28 && K <= 30) || K==39 || K==44 || K==45 || K==64 || K==65 || K==72
     col=texture2D(pic,U).rgb;
   #endif
   #if K==39
@@ -458,35 +459,40 @@ function decode(bytes, textures, index) {
             drink: { value: drink.state },
             contact: { value: drink.contact },
             pic: {
-              value: maze
-                ? textures[
-                    maps.indexOf(
-                      k === 52
-                        ? "flock.webp"
-                        : k === 54
-                          ? "baffle.webp"
-                          : "pile.webp",
-                    )
-                  ]
-                : k === 64 || k === 65
-                  ? textures[
-                      maps.indexOf(k === 64 ? "kirill.jpg" : "spaten.png")
-                    ]
-                  : k === 49
-                    ? textures[maps.indexOf("jersey.png")]
-                    : k === 48
-                      ? monitor.texture
-                      : k === 44 || k === 45
-                        ? textures[maps.indexOf("brews.jpg")]
-                        : k === 39
-                          ? textures[maps.indexOf("bag.png")]
-                          : k >= 28 && k <= 30
-                            ? textures[
-                                maps.indexOf(galleries[index][k - 28] + ".jpg")
-                              ]
-                            : k <= 21
-                              ? textures[k - 10] || null
-                              : null,
+              value:
+                k === 72
+                  ? textures[maps.indexOf("spe.png")]
+                  : maze
+                    ? textures[
+                        maps.indexOf(
+                          k === 52
+                            ? "flock.webp"
+                            : k === 54
+                              ? "baffle.webp"
+                              : "pile.webp",
+                        )
+                      ]
+                    : k === 64 || k === 65
+                      ? textures[
+                          maps.indexOf(k === 64 ? "kirill.jpg" : "spaten.png")
+                        ]
+                      : k === 49
+                        ? textures[maps.indexOf("jersey.png")]
+                        : k === 48
+                          ? monitor.texture
+                          : k === 44 || k === 45
+                            ? textures[maps.indexOf("brews.jpg")]
+                            : k === 39
+                              ? textures[maps.indexOf("bag.png")]
+                              : k >= 28 && k <= 30
+                                ? textures[
+                                    maps.indexOf(
+                                      galleries[index][k - 28] + ".jpg",
+                                    )
+                                  ]
+                                : k <= 21
+                                  ? textures[k - 10] || null
+                                  : null,
             },
             wood: { value: textures[9] },
           },
@@ -718,6 +724,7 @@ function pose(i) {
     [home.x + 0.62, home.y + 0.068, 1.218, -PI / 2, -0.415, fit(0.36, 0.357)],
     [home.x, home.y - 1.16, 1.71, PI, 0.03, fit(0.565, 0.376)],
     [home.x + 0.1, home.y + 0.23, 1.73, 0, 0.063, fit(0.46, 0.61)],
+    [2.06, 1.46, 1.78, 0, 0.062, fit(0.93, 0.45)],
   ];
   return poses[i];
 }
@@ -1852,7 +1859,7 @@ async function start() {
     ...textures
   ] = await Promise.all([
     prepareBook(art).then(done),
-    geometryBytes("room.bin?v=30"),
+    geometryBytes("room.bin?v=31"),
     geometryBytes("valera.bin?v=13"),
     geometryBytes("damir.bin?v=30"),
     geometryBytes("slava.bin?v=20"),
@@ -1885,6 +1892,7 @@ async function start() {
     ...roomRoutes,
     cat: [0, catView],
     portraits: [0, 2],
+    "kirill-portrait": [0, 64],
     window: [0, 3],
     "kirill-door": [2, 58],
     "kirill-return": [6, 59],

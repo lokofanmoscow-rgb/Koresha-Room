@@ -350,7 +350,7 @@ Vec lighting(Vertex v) {
     float fill = (.34f + .66f * ao) * (.49f + .55f * key);
     light = light * .36f + Vec{1, .98, .955} * fill;
   }
-  if ((k >= 28 && k <= 30) || k == 10 || k == 64 || k == 20 || k == 21 ||
+  if ((k >= 28 && k <= 30) || k == 10 || k == 64 || k == 72 || k == 20 || k == 21 ||
       (k >= 14 && k <= 17))
     light = light * .43 + Vec{.68, .64, .59};
   if (k == 34 && p.z < .821f)

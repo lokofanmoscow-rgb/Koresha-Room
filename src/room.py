@@ -110,6 +110,7 @@ maps = {
     49: "jersey.png",
     64: "kirill.jpg",
     65: "spaten.png",
+    72: "spe.png",
 }
 
 
@@ -541,6 +542,27 @@ for i, x in enumerate(
             17,
             np.stack([u, h], axis=2),
         )
+    elif i == 4:
+        # Lesser arms of Saint Petersburg. Crop the anchors and sceptre out of
+        # the city flag with UVs on a bowed shield, above the shared portrait only.
+        u, v = np.meshgrid(np.linspace(-1, 1, 81), np.linspace(0, 1, 25))
+        edge = np.abs(u)
+        cut = 0.109 * (1 - np.exp(-10 * edge)) + 0.05 * edge**5 + 0.13 * edge**16
+        h = cut + v * (1 - cut)
+        face = np.stack(
+            [x + 0.176 * u, 2.833 - 0.022 * (1 - u * u), 2.516 + 0.387 * h], axis=2
+        )
+        grid(white, face, 72, np.stack([0.5 + 0.389 * u, h], axis=2))
+
+        # Rolled metal lip and dark side wall, visible from the sofa and window.
+        border = np.concatenate(
+            [face[0, :-1], face[:-1, -1], face[-1, :0:-1], face[:0:-1, 0], face[0, :1]]
+        )
+        expand = (border - [x, 0, 2.71]) * [1, 0, 1]
+        rim = border + 0.023 * expand - [0, 0.003, 0]
+        outer = border + 0.046 * expand + [0, 0.002, 0]
+        grid(gold, np.stack([outer, rim, border]), 2)
+        grid(brass, np.stack([outer + [0, 0.042, 0], outer]), 2)
     rod(brass, (x, 2.95, 3.009), (x, 2.61, 3.009), 0.012, 2)
     rod(gold, (x - 0.246, 2.61, 3), (x + 0.246, 2.61, 3), 0.034, 2)
     box("ffda92", x, 2.624, 2.971, 0.448, 0.026, 0.015, 4)
