@@ -42,7 +42,7 @@ const galleries = [
   ["zenit", "titan", "naruto-event"],
   ["loko", "noize", "travel"],
   [],
-  ["kuroko"],
+  ["kuroko", "zenit"],
 ];
 const viewsOutside = [
   "landscape",
@@ -300,7 +300,23 @@ const fragmentShader = `
    col=mix(col*1.38,vec3(.96,.865,.71),.15);
   #endif
   ${drinkFragment}
+  #if K==73
+    // Filter the linen weave before the yarn becomes smaller than a pixel.
+    vec2 weave=(P.xy + P.z*vec2(.73,.88))*570.;
+    float fade=1.-smoothstep(.2,.8,max(fwidth(weave.x),fwidth(weave.y)));
+    col*=1.+.045*fade*(sin(6.283*weave.x)+cos(6.283*weave.y));
+    highlight=vec3(.055,.049,.043)*fres;
+    grain=.041;
+  #endif
   #ifdef KIRILL_TABLE
+    // The oak mesh dips 2–3 mm into each stroke. Darken the bottom of
+    // the groove, light the freshly exposed wood on the cut faces.
+    float depth=max(0.,(.802-P.z)*1000.);
+    float edge=smoothstep(.04,.44,depth)*(1.-smoothstep(.54,1.37,depth));
+    float cut=smoothstep(.35,1.82,depth);
+    col=mix(col,vec3(.98,.71,.40),edge*(.52+.45*dot(n,normalize(vec3(-.6,.6,.44)))));
+    col*=1.-.78*cut;
+    highlight*=1.-cut;
     vec2 d=P.xy-vec2(-6.1,-13.925);
     vec2 distanceToFeet=vec2(length(d+vec2(0.,.065)),length(d-vec2(0.,.19)));
     col*=1.-dot(contact,.44*exp(-190.*distanceToFeet*distanceToFeet)
@@ -391,6 +407,8 @@ const sideDoor = {
 const passages = [...doors, sideDoor];
 const drink = makeDrink();
 let drinking = null;
+const bed = new T.Vector3();
+let resting = null;
 const cabinet = {
   local: [0.976, 2.337],
   open: false,
@@ -711,26 +729,34 @@ function pose(i) {
     null, // 56 follows the cat.
     // 57–63: Kirill, both sides of the doorway, return, table, poster and AC.
     [
-      home.x + 2.1,
-      home.y - 1.73,
+      home.x + 2.46,
+      home.y - 2.05,
       1.49,
-      thin ? -0.873 : -0.793,
+      thin ? -0.745 : -0.68,
       -0.155,
-      thin ? fit(0.85, 0.51) : fit(0.57, 0.98),
+      thin ? fit(0.85, 0.574) : fit(0.57, 0.98),
     ],
     [-1.69, -13.35, 1.49, -PI / 2, -0.18, thin ? fit(1.0, 0.53) : 76],
     [-4.41, -13.35, 1.49, PI / 2, -0.18, thin ? fit(1.0, 0.53) : 76],
     [-1.56, -13.34, 1.48, 0.8, -0.17, thin ? 87 : 65],
-    [home.x + 0.62, home.y + 0.068, 1.218, -PI / 2, -0.415, fit(0.36, 0.357)],
-    [home.x, home.y - 1.16, 1.71, PI, 0.03, fit(0.565, 0.376)],
+    [home.x + 0.69, home.y + 0.068, 1.32, -PI / 2, -0.55, fit(0.425, 0.44)],
+    [home.x - 0.72, home.y - 1.16, 1.71, PI, 0.03, fit(0.565, 0.376)],
     [home.x + 0.1, home.y + 0.23, 1.73, 0, 0.063, fit(0.46, 0.61)],
     [2.06, 1.46, 1.78, 0, 0.062, fit(0.93, 0.45)],
+    // 65–69: bedside, pillow, carving, poster pair and Zenit.
+    [home.x + 1.36, home.y - 0.22, 1.48, 0.04, -0.236, fit(0.71, 0.827)],
+    [home.x + 2.1, home.y + 1.89, 0.946, -1.84, 0.112, thin ? 85 : 65],
+    [home.x + 0.54, home.y + 0.07, 1.27, -PI / 2, -0.913, fit(0.3, 0.435)],
+    [home.x, home.y - 0.92, 1.69, PI, 0.027, fit(0.565, 0.82)],
+    [home.x + 0.7, home.y - 1.2, 1.72, PI, 0.025, fit(0.485, 0.451)],
   ];
   return poses[i];
 }
 function go(i, instant = false) {
   if (crossing || seated) return;
-  const dest = pose(i);
+  moveCamera(i, pose(i), instant);
+}
+function moveCamera(i, dest, instant = false) {
   view = i;
   if (instant) {
     setPose(dest);
@@ -800,10 +826,49 @@ function handleFor(door) {
 function nearCabinet() {
   return active === 2 && inReach(cabinet.handle) && y > -13.99;
 }
+// Use the nearest part of the mattress so both the foot and side work.
+function nearBed() {
+  const dx = x - home.x,
+    dy = y - home.y;
+  // Anchor the button farther onto the quilt so it stays in sight up close.
+  bed.set(home.x + clamp(dx, 1, 2.23), home.y + 2.13, 0.72);
+  return (
+    !anim &&
+    hypot(dx - clamp(dx, 0.25, 2.58), dy - clamp(dy, 1.44, 2.79)) <= 1.69
+  );
+}
+function toggleBed() {
+  if (resting) {
+    if (resting.rising) return;
+    resetControls();
+    resting.rising = true;
+    const { fromView, from } = resting;
+    moveCamera(fromView, fromView < 0 ? from : pose(fromView));
+    return;
+  }
+  if (!nearBed()) return go(65);
+  resetControls();
+  resting = { fromView: view, from: position(), rising: false };
+  document.body.classList.add("resting");
+  go(66);
+}
+function leaveBed() {
+  resting = null;
+  document.body.classList.remove("resting");
+  resetControls();
+}
 function positionPortal() {
   nearby = null;
   portal.hidden = true;
   if (crossing || seated || drinking || anim || view === catView) return;
+  if (resting) {
+    nearby = bed;
+    portal.lastElementChild.textContent = "Встать";
+    portal.hidden = false;
+    const top = navTop - portal.offsetHeight - 16;
+    portal.style.transform = `translate(${(innerWidth - portal.offsetWidth) / 2}px,${top}px)`;
+    return;
+  }
   let handle, caption;
   // At the corner in Damir's room two handles can be in reach. Use the
   // visible action closest to the sightline, including the cabinet.
@@ -818,6 +883,7 @@ function positionPortal() {
     handle = point;
     caption = text;
   }
+  if (active === 6 && nearBed()) candidate(bed, bed, "Лечь");
   if (active === 6 && inReach(drink.handle))
     candidate(drink, drink.handle, "Выпить");
   if (active === 4 && inReach(screenCenter))
@@ -885,6 +951,7 @@ function updateCabinet(t) {
 }
 function useDoor(door) {
   if (crossing || seated || drinking || !door) return;
+  if (door === bed) return toggleBed();
   if (door === drink) return startDrink();
   if (door === monitor) return sit();
   if (door === cabinet) return toggleCabinet();
@@ -975,6 +1042,7 @@ for (const button of roomButtons) {
   button.onclick = () => {
     if (!room || crossing || seated || modal.open || reader.open) return;
     resetControls();
+    if (resting) leaveBed();
     if (drinking) finishDrink();
     if (active !== index) switchRoom(index);
     go(landing, true);
@@ -988,7 +1056,7 @@ function resize() {
     min(devicePixelRatio, 2, Math.sqrt(2450000 / (innerWidth * innerHeight))),
   );
   renderer.setSize(innerWidth, innerHeight, false);
-  if (view >= 0) go(view, true);
+  if (view >= 0 && !(resting && anim)) go(view, true);
   if (seated && seated.fromView >= 0) seated.from = pose(seated.fromView);
   if (seated && seated.signal !== null && seated.stand === null)
     setPose(pose(43));
@@ -1036,12 +1104,17 @@ function walk(dt) {
     return;
   }
   if (active === 6) {
-    const px = clamp(x + dx - home.x, -2.46, 2.6);
-    const py = clamp(
+    let px = clamp(x + dx - home.x, -2.46, 2.6);
+    let py = clamp(
       y + dy - home.y,
       px < -1.78 ? -1.64 : -2.47,
       px < -1.78 ? 1.69 : 2.41,
     );
+    // Slide along the bed without stepping onto the duvet or headboard.
+    if (px > 0.025 && py > 1.25) {
+      if (x - home.x <= 0.025) px = 0.025;
+      else py = 1.25;
+    }
     const distance = hypot(px, py - 0.07);
     const factor = max(1, 0.94 / max(0.001, distance));
     x = home.x + factor * px;
@@ -1386,9 +1459,12 @@ function frame(t) {
         next[2] = max(next[2], 0.54 + 0.71 * clearance);
       }
       setPose(next);
-      if (f === 1) anim = null;
+      if (f === 1) {
+        anim = null;
+        if (resting?.rising) leaveBed();
+      }
     }
-    if (!crossing && !seated && !drinking) walk(dt);
+    if (!crossing && !seated && !drinking && !resting) walk(dt);
     if (dirty) draw();
   }
   requestAnimationFrame(frame);
@@ -1505,6 +1581,7 @@ function pointsAtMiniatures(a, b) {
 function pick(a, b) {
   if (
     active === 5 ||
+    resting ||
     seated ||
     drinking ||
     crossing ||
@@ -1527,9 +1604,34 @@ function pick(a, b) {
     if (k >= 28 && k <= 30) return show(galleries[active][k - 28]);
     if (k === 10) return show("person", active - 1);
     if (active === 6) {
+      const local = hit.point.clone().sub(home);
+      if (
+        k === 73 ||
+        (local.x > 0.21 &&
+          local.x < 2.71 &&
+          local.y > 1.39 &&
+          local.y < 2.83 &&
+          local.z > 0.035 &&
+          local.z < 1.38)
+      )
+        return toggleBed();
+      if (
+        k === 19 &&
+        inReach(drink.handle) &&
+        local.x > 0.11 &&
+        local.x < 0.245 &&
+        Math.abs(local.y - 0.07) < 0.256
+      )
+        return go(view === 67 ? 61 : 67);
       if (k >= 68 && k <= 70)
         return inReach(drink.handle) ? startDrink() : go(61);
-      if (k === 19 || (k >= 65 && k <= 67)) return go(view === 61 ? 57 : 61);
+      // Include the raised wooden lip and brass trim in the table hit area.
+      const tableEdge =
+        local.z > 0.65 &&
+        local.z < 0.81 &&
+        hypot(local.x, local.y - 0.07) < 0.79;
+      if (k === 19 || tableEdge || (k >= 65 && k <= 67))
+        return go(view === 61 ? 57 : 61);
       if (
         hit.point.y > home.y + 2.42 &&
         hit.point.z > 2 &&
@@ -1627,7 +1729,8 @@ function pick(a, b) {
 let drag = null,
   tapped = false;
 canvas.onpointerdown = (e) => {
-  if (seated || drinking || drag || !room || crossing) return;
+  if ((resting && anim) || seated || drinking || drag || !room || crossing)
+    return;
   canvas.setPointerCapture(e.pointerId);
   drag = {
     id: e.pointerId,
@@ -1663,6 +1766,7 @@ canvas.onclick = (e) => {
 canvas.onpointercancel = () => (drag = null);
 canvas.onwheel = (e) => {
   if (
+    (resting && anim) ||
     seated ||
     drinking ||
     crossing ||
@@ -1673,7 +1777,8 @@ canvas.onwheel = (e) => {
   fov = clamp(fov + e.deltaY * 0.03, 31, 96);
 };
 function joystick(e) {
-  if (seated || drinking || !stick.hasPointerCapture(e.pointerId)) return;
+  if (resting || seated || drinking || !stick.hasPointerCapture(e.pointerId))
+    return;
   const r = stick.getBoundingClientRect(),
     R = r.width / 2;
   const a = e.clientX - r.left - R,
@@ -1685,7 +1790,7 @@ function joystick(e) {
     "translate(" + touchX * R * 0.55 + "px," + touchY * R * 0.55 + "px)";
 }
 stick.onpointerdown = (e) => {
-  if (seated || drinking) return;
+  if (resting || seated || drinking) return;
   stick.setPointerCapture(e.pointerId);
   joystick(e);
 };
@@ -1695,6 +1800,11 @@ stick.onlostpointercapture = () => {
   stick.lastElementChild.style.transform = "";
 };
 window.addEventListener("keydown", (e) => {
+  if (resting) {
+    if (!modal.open && !e.repeat && (e.code === "Escape" || e.code === "KeyE"))
+      toggleBed();
+    return;
+  }
   if (drinking) {
     if (e.code === "Escape") finishDrink();
     return;
@@ -1865,7 +1975,7 @@ async function start() {
     geometryBytes("slava.bin?v=20"),
     geometryBytes("sergey.bin?v=23"),
     geometryBytes("backrooms.bin?v=29"),
-    geometryBytes("kirill.bin?v=30"),
+    geometryBytes("kirill.bin?v=32"),
     geometryBytes("cat.bin?v=26"),
     ...maps.map(async (name) => {
       const path = art(name);
@@ -1899,6 +2009,10 @@ async function start() {
     "kirill-table": [6, 61],
     "kirill-poster": [6, 62],
     "kirill-ac": [6, 63],
+    "kirill-bed": [6, 65],
+    "kirill-carving": [6, 67],
+    "kirill-posters": [6, 68],
+    "kirill-zenit": [6, 69],
     referee: [0, 5],
     book: [0, 6],
     vinyl: [0, 7],

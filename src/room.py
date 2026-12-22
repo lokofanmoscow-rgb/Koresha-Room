@@ -18,6 +18,8 @@ slava = "--slava" in sys.argv
 sergey = "--sergey" in sys.argv
 kirill = "--kirill" in sys.argv
 private = valera or damir or slava or sergey or kirill
+if private:
+    sys.path.insert(0, str(R / "src"))
 sc.name = (
     "Комната Кирилла"
     if kirill
@@ -90,7 +92,9 @@ maps = {
     else "rubin.jpg"
     if damir
     else "city.jpg",
-    29: "noize.jpg"
+    29: "zenit.jpg"
+    if kirill
+    else "noize.jpg"
     if sergey
     else "titan.jpg"
     if slava
@@ -653,12 +657,17 @@ for z, r, t, c in [
 # A subdivided top with Cartesian UVs for the wood grain
 u, v = np.meshgrid(np.linspace(-1, 1, 145), np.linspace(-1, 1, 145))
 a, b = u * np.sqrt(1 - v * v / 2), v * np.sqrt(1 - u * u / 2)
-grid(
-    white,
-    np.stack([a * 0.775, ty + b * 0.775, 0.802 + 0 * u], axis=2),
-    19,
-    np.stack([a * 0.5 + 0.5, b * 0.5 + 0.5], axis=2),
-)
+if kirill:
+    from kirill import carved_top
+
+    carved_top(grid, ty, a, b)
+else:
+    grid(
+        white,
+        np.stack([a * 0.775, ty + b * 0.775, 0.802 + 0 * u], axis=2),
+        19,
+        np.stack([a * 0.5 + 0.5, b * 0.5 + 0.5], axis=2),
+    )
 part = "Krombacher Pils"
 silver = "e5e2d9"
 
@@ -1059,16 +1068,16 @@ if private:
         shared.add("Проигрыватель")
     groups = {key: items for key, items in groups.items() if key[0] in shared}
     # Collection uses the same modelling helpers and export pipeline.
-    sys.path.insert(0, str(R / "src"))
 
     def select_part(name):
         global part
         part = name
 
     if kirill:
-        from kirill import furnish
+        from kirill import furnish, bed
 
         furnish(select_part, grid, box, rod, cyl, ring, soft, ty)
+        bed(select_part, grid, box, cyl, soft)
     elif sergey:
         from sergey import build_still_life, build_computer
         from jersey import build_jersey
@@ -1137,9 +1146,9 @@ if private:
 
     entry_posters = "Постеры • Рубин и Спартак"
     if kirill:
-        entry_posters = "Постер • Баскетбол Куроко"
+        entry_posters = "Постеры • Баскетбол Куроко и Зенит"
     posters = (
-        [(28, 0, 1.0, 1.424)]
+        [(28, -0.72, 1.0, 1.424), (29, 0.70, 1.12, 1.12)]
         if kirill
         else [(28, 0.77, 1.21, 1.21), (29, -0.77, 1.21, 1.21)]
         if sergey
@@ -1319,9 +1328,9 @@ if private:
             "Витрина", (0.55, 1.46, 2.6), (1, 0.94, 0.86), 65, 1.95, (0.55, 2.7, 1.38)
         )
 cam = bpy.data.objects.new("Вход", bpy.data.cameras.new("Камера"))
-cam.location = (2.1, -1.73, 1.49) if kirill else (0.51, -2.46, 1.40)
+cam.location = (2.46, -2.05, 1.49) if kirill else (0.51, -2.46, 1.40)
 cam.data.lens = 18
-aim = (-0.14, 0.48, 1.01) if kirill else (-0.38, 1.66, 1.27)
+aim = (0.4, 0.45, 1.01) if kirill else (-0.38, 1.66, 1.27)
 cam.rotation_euler = (Vector(aim) - cam.location).to_track_quat("-Z", "Y").to_euler()
 sc.collection.objects.link(cam)
 sc.camera = cam

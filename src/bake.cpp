@@ -314,7 +314,8 @@ Vec lighting(Vertex v) {
   };
   if (p.z < 2.56f) {
     if (hasSpaten && p.y < -2.3f)
-      posterLight(p.x, 2.9f + p.y);
+      for (float x : {-.72f, .70f})
+        posterLight(p.x - x, 2.9f + p.y);
     if (hasDisplay && p.x > 2.4f)
       for (float y : {1.52f, .08f, -1.5f})
         posterLight(p.y - y, 3.f - p.x);
