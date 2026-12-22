@@ -88,7 +88,7 @@ def build(part, grid, rod, cyl, ring, soft):
     )
     uv = np.stack([a / pi + 0.5, 0.5 + 0.5 * np.sin(b)], axis=2)
     hooks = []
-    for tier, num in enumerate([8, 7, 7, 6, 5, 4, 3]):
+    for tier, num in enumerate([7, 6, 5, 5, 4, 3, 2]):
         for j in range(num):
             angle = 0.82 + tau * (j + (tier % 2) * 0.48) / num
             z = 0.503 + 0.245 * tier + rng.uniform(-0.036, 0.036)

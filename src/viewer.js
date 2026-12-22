@@ -1304,31 +1304,17 @@ function draw() {
   positionVinyl(disc);
   positionBook();
   near = hypot(x - 0.182, y + 0.834) < 1.17;
+  if (!near || anim || view >= 2 || !read.hidden || !$("#vinyl").hidden) {
+    pin.hidden = true;
+    return;
+  }
   const p = target.set(0.182, -0.834, 0.831).project(camera);
   const u = (innerWidth * (1 + p.x)) / 2,
     w = (innerHeight * (1 - p.y)) / 2;
-  const valid =
-    p.z < 1 &&
-    p.z > 0 &&
-    u > 16 &&
-    u < innerWidth - 16 &&
-    w > 76 &&
-    w < innerHeight - 65;
-  const fallback =
-    near &&
-    p.z < 1 &&
-    p.z > 0 &&
-    u > 0 &&
-    u < innerWidth &&
-    w >= innerHeight - 65;
-  pin.hidden =
-    !!anim ||
-    (!valid && !fallback) ||
-    view >= 2 ||
-    !read.hidden ||
-    !$("#vinyl").hidden;
+  const valid = u > 16 && u < innerWidth - 16 && w > 76 && w < innerHeight - 65;
+  const fallback = u > 0 && u < innerWidth && w >= innerHeight - 65;
+  pin.hidden = p.z >= 1 || p.z <= 0 || (!valid && !fallback);
   if (!pin.hidden) {
-    pin.lastElementChild.textContent = near ? "Открыть чек" : "К столу";
     const px = clamp(u, 25, innerWidth - pin.offsetWidth);
     const py = min(w - pin.offsetHeight / 2, navTop - pin.offsetHeight - 12);
     pin.style.transform = `translate(${px - 12}px,${py}px)`;
@@ -2048,7 +2034,7 @@ async function start() {
     ...textures
   ] = await Promise.all([
     prepareBook(art).then(done),
-    geometryBytes("room.bin?v=33"),
+    geometryBytes("room.bin?v=34"),
     geometryBytes("valera.bin?v=13"),
     geometryBytes("damir.bin?v=30"),
     geometryBytes("slava.bin?v=20"),
