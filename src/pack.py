@@ -17,6 +17,8 @@ maze = "--backrooms" in sys.argv
 with gzip.open(
     "docs/backrooms.bin"
     if maze
+    else "docs/kirill.bin"
+    if "--kirill" in sys.argv
     else "docs/sergey.bin"
     if "--sergey" in sys.argv
     else "docs/slava.bin"

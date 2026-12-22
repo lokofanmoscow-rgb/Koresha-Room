@@ -16,9 +16,12 @@ valera = "--valera" in sys.argv
 damir = "--damir" in sys.argv
 slava = "--slava" in sys.argv
 sergey = "--sergey" in sys.argv
-private = valera or damir or slava or sergey
+kirill = "--kirill" in sys.argv
+private = valera or damir or slava or sergey or kirill
 sc.name = (
-    "Комната Сергея"
+    "Комната Кирилла"
+    if kirill
+    else "Комната Сергея"
     if sergey
     else "Комната Славы"
     if slava
@@ -28,16 +31,21 @@ sc.name = (
     if valera
     else "Комната корешей"
 )
-door_x = 2.21 if damir or slava or sergey else 1.54 if valera else -1.54
-next_door = 2.21 if private and not sergey else None
+door_x = (
+    0 if kirill else 2.21 if damir or slava or sergey else 1.54 if valera else -1.54
+)
+next_door = 2.21 if private and not (sergey or kirill) else None
+side_door = 1.55 if damir else 0.575 if kirill else None
 portraits = (
-    [0]
+    [-1.03]
+    if kirill
+    else [0]
     if slava or sergey
     else [-0.78]
     if damir
     else [-1.19]
     if valera
-    else [-1.74, -0.58, 0.58, 1.74]
+    else [-2.06, -1.03, 0, 1.03, 2.06]
 )
 sc.render.engine = "CYCLES"
 sc.cycles.samples = 24
@@ -52,7 +60,9 @@ tau = 2 * pi
 # Material layer numbers are shared with viewer.js and bake.cpp
 maps = {
     10: "friends.jpg",
-    11: "stadium.jpg"
+    11: "petersburg.jpg"
+    if kirill
+    else "stadium.jpg"
     if sergey
     else "titan-yard.jpg"
     if slava
@@ -71,13 +81,35 @@ maps = {
     19: "wood.jpg",
     20: "poster.jpg",
     21: "referee.jpg",
-    28: "loko.jpg" if sergey else "zenit.jpg" if slava else "rubin.jpg" if damir else "city.jpg",
-    29: "noize.jpg" if sergey else "titan.jpg" if slava else "spartak.jpg" if damir else "zenit.jpg",
-    30: "travel.jpg" if sergey else "naruto-event.jpg" if slava else "rice.jpg" if damir else "naruto.jpg",
+    28: "kuroko.jpg"
+    if kirill
+    else "loko.jpg"
+    if sergey
+    else "zenit.jpg"
+    if slava
+    else "rubin.jpg"
+    if damir
+    else "city.jpg",
+    29: "noize.jpg"
+    if sergey
+    else "titan.jpg"
+    if slava
+    else "spartak.jpg"
+    if damir
+    else "zenit.jpg",
+    30: "travel.jpg"
+    if sergey
+    else "naruto-event.jpg"
+    if slava
+    else "rice.jpg"
+    if damir
+    else "naruto.jpg",
     39: "bag.png",
     44: "brews.jpg",
     45: "brews.jpg",
     49: "jersey.png",
+    64: "kirill.jpg",
+    65: "spaten.png",
 }
 
 
@@ -90,16 +122,31 @@ def mat(col, k):
         c = [(v / 255.0) ** 2.2 for v in bytes.fromhex(col)] + [1.0]
         bs.inputs["Base Color"].default_value = c
         m.diffuse_color = c
-        if k in (2, 3, 23, 38):
+        if k in (2, 3, 23, 38, 63, 66):
             bs.inputs["Metallic"].default_value = 0.73
         bs.inputs["Roughness"].default_value = 0.29 if k in (1, 2, 3, 19) else 0.68
+        if k in (65, 66, 68, 69):
+            bs.inputs["Roughness"].default_value = {
+                65: 0.31,
+                66: 0.21,
+                68: 0.07,
+                69: 0.16,
+            }[k]
+            if k in (68, 69):
+                bs.inputs["Transmission Weight"].default_value = 1 if k == 68 else 0.53
+                bs.inputs["IOR"].default_value = 1.5 if k == 68 else 1.34
         if 31 <= k <= 35:
             bs.inputs["Roughness"].default_value = 0.41 if k == 31 else 0.32
         if k in (44, 45, 46, 47):
-            bs.inputs["Roughness"].default_value = {44: .37, 45: .23, 46: .13, 47: .31}[k]
-            bs.inputs["Coat Weight"].default_value = .58 if k == 46 else .22
+            bs.inputs["Roughness"].default_value = {
+                44: 0.37,
+                45: 0.23,
+                46: 0.13,
+                47: 0.31,
+            }[k]
+            bs.inputs["Coat Weight"].default_value = 0.58 if k == 46 else 0.22
             if k == 45:
-                bs.inputs["Metallic"].default_value = .42
+                bs.inputs["Metallic"].default_value = 0.42
         if k == 40:
             bs.inputs["Roughness"].default_value = 0.24
             bs.inputs["Coat Weight"].default_value = 0.22
@@ -134,7 +181,7 @@ def mat(col, k):
             if k == 11:
                 m.node_tree.links.new(t.outputs[0], bs.inputs["Emission Color"])
                 bs.inputs["Emission Strength"].default_value = 0.85
-        if k in (4, 48):
+        if k in (4, 48, 71):
             bs.inputs["Emission Color"].default_value = c
             bs.inputs["Emission Strength"].default_value = 2
         materials[key] = m
@@ -255,8 +302,28 @@ oak = "925330"
 dark = "452618"
 ink = "191b1a"
 ivory = "fce9c7"
-teal = "345578" if slava else "366356" if damir else "3b536d" if valera else "285253"
-trim = "162f50" if slava else "163f36" if damir else "203446" if valera else "163637"
+teal = (
+    "315e70"
+    if kirill
+    else "345578"
+    if slava
+    else "366356"
+    if damir
+    else "3b536d"
+    if valera
+    else "285253"
+)
+trim = (
+    "173748"
+    if kirill
+    else "162f50"
+    if slava
+    else "163f36"
+    if damir
+    else "203446"
+    if valera
+    else "163637"
+)
 white = "ffffff"
 
 
@@ -273,9 +340,12 @@ def frame(x, y, z, w, h, t, c, k):
 part = "Стены и карнизы"
 quad("b57344", (0, 0, 0), (6.1, 0, 0), (0, 5.9, 0), 6, 0.044)
 quad("eadcc6", (0, 0, 3.25), (6.1, 0, 0), (0, -5.9, 0), 0, 0.085)
+side_spans = [(-2.95, 2.95)]
+if side_door is not None:
+    side_spans = [(-2.95, side_door - 0.61), (side_door + 0.61, 2.95)]
 for j in [-1, 1]:
     # The two rooms meet at a real opening, including in the low wall panels.
-    opening = door_x if j == -1 else next_door
+    opening = door_x if j == -1 and not kirill else next_door
     spans = (
         [(-3.05, 3.05)]
         if opening is None
@@ -314,16 +384,37 @@ for j in [-1, 1]:
                 int(c == oak),
                 0.085,
             )
-        box(c, j * (3.05 - d / 2), 0, z, d, 5.9, h, int(c == oak), 0.085)
+        for lo, hi in side_spans if j > 0 and z < 2.34 else [(-2.95, 2.95)]:
+            box(
+                c,
+                j * (3.05 - d / 2),
+                (lo + hi) / 2,
+                z,
+                d,
+                hi - lo,
+                h,
+                int(c == oak),
+                0.085,
+            )
     for i in range(-5, 6):
         if opening is not None and abs(0.54 * i - opening) < 0.87:
             continue
         frame(0.54 * i, j * 2.889, 0.49, 0.5, 0.5, 0.022, "36605b", 0)
     for i in range(-5, 6):
+        if j > 0 and side_door is not None and abs(0.53 * i - side_door) < 0.64:
+            continue
         box("335552", j * 2.99, 0.53 * i, 0.5, 0.035, 0.045, 0.58)
-quad(
-    teal if private else "345856", (3.05, 0, 1.625), (0, -5.9, 0), (0, 0, 3.25), 0, 0.07
-)
+for lo, hi in side_spans:
+    quad(
+        teal if private else "345856",
+        (3.05, (lo + hi) / 2, 1.625),
+        (0, lo - hi, 0),
+        (0, 0, 3.25),
+        0,
+        0.07,
+    )
+if side_door is not None:
+    quad(teal, (3.05, side_door, 2.795), (0, -1.22, 0), (0, 0, 0.91), 0, 0.04)
 for y, dy, z, dz in [
     (-1.95, 2, 1.625, 3.25),
     (2.525, 0.85, 1.625, 3.25),
@@ -333,14 +424,18 @@ for y, dy, z, dz in [
     quad(teal if private else "446660", (-3.05, y, z), (0, dy, 0), (0, 0, dz), 0, 0.065)
 part = "Окно • пятый этаж"
 # Place the peak of Damir's tower underneath the top crossbar.
-if damir:
+if kirill:
+    view_x, view_z, view_w, view_h = -3.18, 1.94, 3.54, 2.36
+elif damir:
     view_x, view_z, view_w, view_h = -3.16, 1.51, 4.08, 2.72
 elif slava:
     view_x, view_z, view_w, view_h = -3.165, 2.165, 3.45, 2.56
+elif not private:
+    view_x, view_z, view_w, view_h = -3.18, 1.77, 3.54, 2.36
 elif sergey:
     view_x, view_z, view_w, view_h = -3.25, 1.86, 4.76, 2.38
 else:
-    view_x, view_z, view_w, view_h = -3.25, 1.75 if valera else 1.88, 3.45, 2.38
+    view_x, view_z, view_w, view_h = -3.25, 1.75, 3.45, 2.38
 quad(white, (view_x, 0.575, view_z), (0, view_w, 0), (0, 0, view_h), 11)
 for y in [-0.95, 2.1, -0.28, 1.66]:
     box(ivory, -3.05, y, 1.88, 0.21, 0.08, 2.09, 0, 0.06)
@@ -370,7 +465,13 @@ for j in [-1, 1]:
         axis=2,
     )
     grid(
-        "bf8139" if slava else "842d42" if damir else "ad6942" if valera else "a96a36",
+        "bf8139"
+        if slava
+        else "842d42"
+        if damir or kirill
+        else "ad6942"
+        if valera
+        else "a96a36",
         p[:, ::-j],
         5,
     )
@@ -378,24 +479,27 @@ for j in [-1, 1]:
         y = 0.575 + j * (1.9 - i * 0.113)
         ring(brass, -2.76, y, 2.99, 0.039, 0.006, 2, 16, True)
 part = "Галерея"
-for i, x in enumerate(portraits, start=3 if sergey else 2 if slava else int(damir)):
+for i, x in enumerate(
+    portraits, start=4 if kirill else 3 if sergey else 2 if slava else int(damir)
+):
     z = 1.69
     box(dark, x, 2.904, z, 0.731, 0.08, 1.52, 1, 0.047)
     frame(x, 2.852, z, 0.73, 1.52, 0.045, oak, 1)
     frame(x, 2.835, z, 0.717, 1.507, 0.013, gold, 2)
     frame(x, 2.837, z, 0.643, 1.438, 0.016, brass, 2)
     quad("d1b892", (x, 2.857, z), (0.64, 0, 0), (0, 0, 1.43), 0, 0.032)
-    quad("352218", (x, 2.847, z), (0.444, 0, 0), (0, 0, 1.396), 0, 0.05)
-    frame(x, 2.839, z, 0.45, 1.397, 0.009, gold, 2)
-    frame(x, 2.827, z, 0.372, 1.358, 0.012, dark, 1)
+    extra = 0.094 if i == 4 else 0
+    quad("352218", (x, 2.847, z), (0.444 + extra, 0, 0), (0, 0, 1.396), 0, 0.05)
+    frame(x, 2.839, z, 0.45 + extra, 1.397, 0.009, gold, 2)
+    frame(x, 2.827, z, 0.372 + extra, 1.358, 0.012, dark, 1)
     quad(
         white,
         (x, 2.839, z),
-        (0.353, 0, 0),
+        (0.353 + extra, 0, 0),
         (0, 0, 1.34),
-        10,
+        64 if i == 4 else 10,
         0.031,
-        (i * 0.25 + 0.0009, 0, 0.2482, 1),
+        (0, 0, 1, 1) if i == 4 else (i * 0.25 + 0.0009, 0, 0.2482, 1),
     )
     if private:
         rod(gold, (x, 2.95, 2.58), (x, 2.62, 2.58), 0.018, 2)
@@ -419,7 +523,7 @@ for i, x in enumerate(portraits, start=3 if sergey else 2 if slava else int(dami
             ),
             14 + i,
         )
-    else:
+    elif i == 3:
         px = x - 0.179
         ring(gold, px, 2.83, 2.71, 0.132, 0.013, 2, 56, True)
         rod(gold, (px, 2.83, 2.58), (px, 2.83, 2.84), 0.012, 2)
@@ -626,7 +730,7 @@ def lamp(x, y):
         ring(brass, x, y, z, r, 0.009, 2)
 
 
-lamp_xy = (-2.28, -2.16) if private else (2.319, 2.31)
+lamp_xy = (-2.28, -2.16) if private else (2.36, -2.50)
 lamp(*lamp_xy)
 part = "Фикус"
 
@@ -668,7 +772,8 @@ def plant(x, y, z, s):
             grid(random.choice(["355f26", "547932", "264724", "819441"]), p, 7)
 
 
-plant(-2.505 if sergey else -2.282, 2.248, 0.012, 1.13)
+if private:
+    plant(-2.505 if sergey else -2.282, 2.248, 0.012, 1.13)
 if not private:
     plant(-2.344, -2.262, 0.012, 1.42)
 part = "Портрет судьи"
@@ -819,7 +924,7 @@ for side in [-1, 1]:
     box(oak, door_x + side * 0.666, -2.792, 1.228, 0.085, 0.043, 2.456, 1)
     bar(door_x + side * 0.641, -2.766, 1.228, 0.008, 0.01, 2.456)
     for z in [0.26, 1.13, 2.1]:
-        if side == (1 if private else -1):
+        if side == (1 if private and not kirill else -1):
             cyl(brass, door_x + side * 0.607, -2.88, z, 0.02, 0.15, 2)
 box(dark, door_x, -2.884, 2.406, 1.475, 0.132, 0.132, 1)
 box(oak, door_x, -2.794, 2.415, 1.519, 0.063, 0.078, 1)
@@ -827,7 +932,7 @@ bar(door_x, -2.763, 2.375, 1.46, 0.01, 0.012)
 part = "Дверь"
 # Both sides are modelled. Layers 22 and 23 rotate around the same hinge.
 box(dark, door_x, -2.95, 1.17, 1.224, 0.076, 2.34, 22, 0.046)
-handle = door_x + (-0.466 if private else 0.466)
+handle = door_x + (-0.466 if private and not kirill else 0.466)
 for j in [-1, 1]:
     for z in [0.61, 1.73]:
         box("74432b", door_x, -2.95 + j * 0.046, z, 1.052, 0.024, 0.944, 22, 0.04)
@@ -938,7 +1043,11 @@ if private:
         global part
         part = name
 
-    if sergey:
+    if kirill:
+        from kirill import furnish
+
+        furnish(select_part, grid, box, rod, cyl, ring, soft, ty)
+    elif sergey:
         from sergey import build_still_life, build_computer
         from jersey import build_jersey
 
@@ -982,6 +1091,19 @@ if private:
         build(box, grid, select_part)
         build_display(grid, select_part, ty)
 
+    # The side passage has one moving leaf and a casing on each side.
+    if side_door is not None:
+        for (name, c, k), patches in list(groups.items()):
+            if name not in ("Наличники", "Дверь"):
+                continue
+            key = (name + " • Кирилл", c, {22: 62, 23: 63}.get(k, k))
+            for p, n, uv, f in patches:
+                pts = p[:, [1, 0, 2]] * (-1, 1, 1) + (0.10, side_door - door_x, 0)
+                normals = n[:, [1, 0, 2]] * (-1, 1, 1)
+                groups.setdefault(key, []).append((pts, normals, uv, f))
+            if kirill:
+                del groups[name, c, k]
+
     # The north door of one room is shared with the next room's south entrance.
     for (name, c, k), patches in list(groups.items()):
         if next_door is None or name not in ("Наличники", "Дверь"):
@@ -992,8 +1114,12 @@ if private:
             groups.setdefault(key, []).append((pts, n * (-1, -1, 1), uv, f))
 
     entry_posters = "Постеры • Рубин и Спартак"
+    if kirill:
+        entry_posters = "Постер • Баскетбол Куроко"
     posters = (
-        [(28, 0.77, 1.21, 1.21), (29, -0.77, 1.21, 1.21)]
+        [(28, 0, 1.0, 1.424)]
+        if kirill
+        else [(28, 0.77, 1.21, 1.21), (29, -0.77, 1.21, 1.21)]
         if sergey
         else [(28, 1.40, 1.10, 1.10), (29, 0, 0.93, 1.315), (30, -1.315, 0.93, 1.315)]
         if slava
@@ -1011,7 +1137,9 @@ if private:
     )
     for k, y, w, h in posters:
         part = "Постеры • Манчестер Сити, Зенит, Наруто"
-        if sergey:
+        if kirill:
+            part = entry_posters
+        elif sergey:
             part = "Постеры • Локомотив и Noize MC"
         elif slava:
             part = "Постеры • Зенит, Атака титанов и Наруто"
@@ -1071,20 +1199,22 @@ for (label, c, k), items in sorted(groups.items(), key=lambda item: item[0][2]):
     offsets = np.cumsum([0] + [len(p) for p in pos[:-1]])
     idx = np.concatenate([q + o for q, o in zip(quads, offsets)]).astype("i")
     p, n, uv = map(np.concatenate, (pos, nor, tex))
-    if damir and label == entry_posters:
+    if (damir or kirill) and label == entry_posters:
         # Rotate both frames, prints and lamps together onto the entrance wall.
         p = p[:, [1, 0, 2]] * (1, -1, 1) + (0, 0.10, 0)
         n = n[:, [1, 0, 2]] * (1, -1, 1)
+    if label == "Афиша • Макс Корж":
+        p[:, 0] -= 0.16
     if label == "Проигрыватель":
-        p *= .78
-        p[:, 1] -= 2.95 * (1 - .78)
+        p *= 0.78
+        p[:, 1] -= 2.95 * (1 - 0.78)
         if sergey:
             # Rotate around the console centre and move to the portrait wall.
-            p[:, 0] = 1.575 - (p[:, 0] - 1.22 * .78)
+            p[:, 0] = 1.575 - (p[:, 0] - 1.22 * 0.78)
             p[:, 1] *= -1
             n[:, :2] *= -1
         else:
-            p[:, 0] += -1.25 if slava else .78
+            p[:, 0] += -1.25 if slava else 0.29
     me = bpy.data.meshes.new(label)
     me.from_pydata(p.tolist(), [], idx.tolist())
     me.update()
@@ -1096,7 +1226,7 @@ for (label, c, k), items in sorted(groups.items(), key=lambda item: item[0][2]):
     if k in (8, 37, 38):
         ob.visible_shadow = False
     sc.collection.objects.link(ob)
-    if private and label == "Дверь":
+    if (private and label == "Дверь") or (kirill and label == "Дверь • Кирилл"):
         continue  # The browser shares one moving door between the two spaces.
     a = np.empty((len(p), 12), dtype="f")
     a[:, :3] = p
@@ -1131,14 +1261,14 @@ def light(name, pt, color, watts, size, target=None):
 
 
 if sergey:
-    light("Свет стадиона", (-2.68, .54, 2.18), (.32, .62, 1), 82, 2.3, (0, 1, .8))
-    light("Монитор", (-.28, -2.52, 1.2), (.15, 1, .82), 5, .47, (-.28, -1.9, .8))
+    light("Свет стадиона", (-2.68, 0.54, 2.18), (0.32, 0.62, 1), 82, 2.3, (0, 1, 0.8))
+    light("Монитор", (-0.28, -2.52, 1.2), (0.15, 1, 0.82), 5, 0.47, (-0.28, -1.9, 0.8))
 else:
     light("Дневной свет", (-2.68, 0.54, 2.18), (1, 0.88, 0.72), 392, 2.3, (0, 1, 0.8))
 light("Мягкий свет", (0.25, -1, 3), (1, 0.77, 0.57), 172, 3, (0, 0, 0.4))
 light(
     "Торшер",
-    (*lamp_xy, 1.43) if private else (2.25, 2.14, 1.43),
+    (*lamp_xy, 1.43),
     (1, 0.53, 0.22),
     36,
     0.31,
@@ -1148,7 +1278,7 @@ for x in portraits:
 if private:
     for k, y, _, _ in posters:
         source, target = (2.75, y, 2.5), (3, y, 1.7)
-        if damir and k != 30:
+        if kirill or (damir and k != 30):
             source, target = (y, -2.65, 2.5), (y, -2.9, 1.7)
         light("Постер", source, (1, 0.87, 0.69), 8, 0.57, target)
     light("Стол", (0, -0.8, 2.2), (1, 0.95, 0.9), 24, 1.15, (0, ty, 0.97))
@@ -1167,11 +1297,10 @@ if private:
             "Витрина", (0.55, 1.46, 2.6), (1, 0.94, 0.86), 65, 1.95, (0.55, 2.7, 1.38)
         )
 cam = bpy.data.objects.new("Вход", bpy.data.cameras.new("Камера"))
-cam.location = (0.51, -2.46, 1.40)
+cam.location = (2.1, -1.73, 1.49) if kirill else (0.51, -2.46, 1.40)
 cam.data.lens = 18
-cam.rotation_euler = (
-    (Vector((-0.38, 1.66, 1.27)) - cam.location).to_track_quat("-Z", "Y").to_euler()
-)
+aim = (-0.14, 0.48, 1.01) if kirill else (-0.38, 1.66, 1.27)
+cam.rotation_euler = (Vector(aim) - cam.location).to_track_quat("-Z", "Y").to_euler()
 sc.collection.objects.link(cam)
 sc.camera = cam
 for area in bpy.context.screen.areas:

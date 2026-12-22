@@ -5,6 +5,7 @@ import {
 } from "./terminal.js";
 import { mazeSound, moveInMaze, mazeShader, seam } from "./backrooms.js";
 import * as T from "three";
+import { makeDrink, home, liquidVertex, drinkFragment } from "./drink.js";
 import { createCat } from "./cat.js";
 import { gunzipSync } from "fflate";
 import { trackMessage, vinyl } from "./vinyl.js";
@@ -40,14 +41,26 @@ const galleries = [
   ["rubin", "spartak", "rice"],
   ["zenit", "titan", "naruto-event"],
   ["loko", "noize", "travel"],
+  [],
+  ["kuroko"],
 ];
-const viewsOutside = ["landscape", "valera", "damir", "titan-yard", "stadium"];
+const viewsOutside = [
+  "landscape",
+  "valera",
+  "damir",
+  "titan-yard",
+  "stadium",
+  null,
+  "petersburg",
+];
 const art = (name) =>
-  name === "damir.jpg"
-    ? "art/damir.jpg?v=22"
-    : name === "loko.jpg"
-      ? "art/loko.jpg?v=21"
-      : "art/" + name;
+  name === "landscape.jpg"
+    ? "art/landscape.jpg?v=30"
+    : name === "damir.jpg"
+      ? "art/damir.jpg?v=22"
+      : name === "loko.jpg"
+        ? "art/loko.jpg?v=21"
+        : "art/" + name;
 const maps = [
   "friends.jpg",
   "landscape.jpg",
@@ -71,27 +84,35 @@ const maps = [
   "flock.webp",
   "pile.webp",
   "baffle.webp",
+  "petersburg.jpg",
+  "kirill.jpg",
+  "spaten.png",
   ...new Set(galleries.flat().map((name) => name + ".jpg")),
 ];
 const vertexShader = `
+ uniform vec3 drink;
  attribute vec3 tint, light;
  varying vec3 P,N,C,L;
  varying vec2 U;
  void main(){
-  P=(modelMatrix * vec4(position,1.)).xyz;
+  vec3 vertex=position;
+  U=uv;
+  ${liquidVertex}
+  P=(modelMatrix * vec4(vertex,1.)).xyz;
   N=mat3(modelMatrix)*normal;
   C=tint;
   L=light*(255./128.);
-  U=uv;
-  #if K==22 || K==37
+  #if K==22 || K==37 || K==62
     U=vec2(position.x+position.y,position.z);
   #endif
-  gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(vertex,1.);
  }`;
 const fragmentShader = `
  varying vec3 P,N,C,L;
  varying vec2 U;
  uniform sampler2D pic,wood;
+ uniform vec3 drink;
+ uniform vec2 contact;
  float hash(vec2 p){return fract(sin(dot(mod(p,100.),vec2(12.9898,78.233)))*43758.545);}
  #if K==33 || K==41 || K==42 || K==47
  float noise2(vec2 xy){
@@ -106,7 +127,7 @@ const fragmentShader = `
   vec3 col=C;
   float speck=hash(floor(gl_FragCoord.xy))-.5;
   float grain=.027;
-  #if (K >= 10 && K <= 21) || (K >= 28 && K <= 30) || K==39 || K==44 || K==45
+  #if (K >= 10 && K <= 21) || (K >= 28 && K <= 30) || K==39 || K==44 || K==45 || K==64 || K==65
     col=texture2D(pic,U).rgb;
   #endif
   #if K==39
@@ -139,9 +160,9 @@ const fragmentShader = `
   #if K==11
     gl_FragColor=vec4(col*1.04+vec3(.025,.018,.009),1.);return;
   #endif
-  #if K==1 || K==6 || K==22 || K==25 || K==36 || K==37
+  #if K==1 || K==6 || K==22 || K==25 || K==36 || K==37 || K==62
    vec2 st=abs(n.z)>.66?P.xy:vec2(P.x+P.y,P.z);
-   #if K==22 || K==37
+   #if K==22 || K==37 || K==62
     st=U;
    #endif
    #if K==6
@@ -172,7 +193,7 @@ const fragmentShader = `
   float windowGlow=smoothstep(.58,.98,-r.x)*smoothstep(-.17,.44,r.z);
   float fres=pow(1.-abs(dot(n,v)),3.);
   vec3 highlight=vec3(0.);
-  #if K==2 || K==3 || K==23 || K==38
+  #if K==2 || K==3 || K==23 || K==38 || K==63
    float skyline=.46+.52*smoothstep(-.2,.17,r.z)+.4*pow(1.-abs(r.z),7.);
    light*=skyline+.19;
    highlight=vec3(.46,.395,.27)*(windowGlow+.29*fres+.32*pow(max(0.,dot(r,normalize(vec3(.4,.1,.8)))),24.));
@@ -277,6 +298,13 @@ const fragmentShader = `
   #if K==13
    col=mix(col*1.38,vec3(.96,.865,.71),.15);
   #endif
+  ${drinkFragment}
+  #ifdef KIRILL_TABLE
+    vec2 d=P.xy-vec2(-6.1,-13.925);
+    vec2 distanceToFeet=vec2(length(d+vec2(0.,.065)),length(d-vec2(0.,.19)));
+    col*=1.-dot(contact,.44*exp(-190.*distanceToFeet*distanceToFeet)
+                        +.36*(1.-smoothstep(.043,.061,distanceToFeet)));
+  #endif
   vec3 rgb=col*light+highlight+grain*speck;
   rgb=mix(rgb,1.-.15*exp(-max(rgb-.85,0.)/.15),step(.85,rgb));
   gl_FragColor=vec4(rgb,1.);
@@ -289,14 +317,16 @@ const titles = [
   "Комната Славы",
   "Комната Сергея",
   "Закулисье",
+  "Комната Кирилла",
 ];
-// Shared landing views for direct links and the five room buttons.
+// Shared landing views for direct links and the room buttons.
 const roomRoutes = {
   friends: [0, 0],
   valera: [1, 9],
   damir: [2, 15],
   slava: [3, 26],
   sergey: [4, 36],
+  kirill: [6, 57],
 };
 const portal = $("#portal");
 const monitor = createMonitor();
@@ -342,6 +372,24 @@ const doors = [
     arrive: [36, 38],
   },
 ];
+// Kirill branches off Damir, so passages explicitly name both rooms.
+doors.forEach((door, i) => {
+  door.from = i;
+  door.to = i + 1;
+});
+const sideDoor = {
+  from: 2,
+  to: 6,
+  x: -3.05,
+  y: -13.35,
+  local: [3.05, 2.16],
+  direction: 1,
+  approach: [58, 59],
+  arrive: [57, 60],
+};
+const passages = [...doors, sideDoor];
+const drink = makeDrink();
+let drinking = null;
 const cabinet = {
   local: [0.976, 2.337],
   open: false,
@@ -401,9 +449,14 @@ function decode(bytes, textures, index) {
         new T.ShaderMaterial({
           vertexShader,
           fragmentShader: maze ? mazeShader : fragmentShader,
-          defines: { K: k },
+          defines:
+            index === 6 && k === 19 ? { K: k, KIRILL_TABLE: 1 } : { K: k },
+          transparent: k === 68,
+          depthWrite: k !== 68,
           side: maze && k >= 52 && k <= 55 ? T.FrontSide : T.DoubleSide,
           uniforms: {
+            drink: { value: drink.state },
+            contact: { value: drink.contact },
             pic: {
               value: maze
                 ? textures[
@@ -415,21 +468,25 @@ function decode(bytes, textures, index) {
                           : "pile.webp",
                     )
                   ]
-                : k === 49
-                  ? textures[maps.indexOf("jersey.png")]
-                  : k === 48
-                    ? monitor.texture
-                    : k === 44 || k === 45
-                      ? textures[maps.indexOf("brews.jpg")]
-                      : k === 39
-                        ? textures[maps.indexOf("bag.png")]
-                        : k >= 28 && k <= 30
-                          ? textures[
-                              maps.indexOf(galleries[index][k - 28] + ".jpg")
-                            ]
-                          : k <= 21
-                            ? textures[k - 10] || null
-                            : null,
+                : k === 64 || k === 65
+                  ? textures[
+                      maps.indexOf(k === 64 ? "kirill.jpg" : "spaten.png")
+                    ]
+                  : k === 49
+                    ? textures[maps.indexOf("jersey.png")]
+                    : k === 48
+                      ? monitor.texture
+                      : k === 44 || k === 45
+                        ? textures[maps.indexOf("brews.jpg")]
+                        : k === 39
+                          ? textures[maps.indexOf("bag.png")]
+                          : k >= 28 && k <= 30
+                            ? textures[
+                                maps.indexOf(galleries[index][k - 28] + ".jpg")
+                              ]
+                            : k <= 21
+                              ? textures[k - 10] || null
+                              : null,
             },
             wood: { value: textures[9] },
           },
@@ -442,8 +499,9 @@ function decode(bytes, textures, index) {
   }
   geometry.setIndex(new T.BufferAttribute(triangles, 1));
   const mesh = new T.Mesh(geometry, materials);
-  mesh.rotation.z = index ? PI : 0;
-  if (maze) {
+  mesh.rotation.z = index && index !== 6 ? PI : 0;
+  if (index === 6) mesh.position.copy(home);
+  else if (maze) {
     mesh.position.set(seam.x, seam.y, 0);
     mesh.userData.walls = read(Float32Array, (bytes.byteLength - cursor) / 4);
   } else mesh.position.y = -5.9 * index;
@@ -474,7 +532,15 @@ function decode(bytes, textures, index) {
     scene.add(pivot);
   }
   if (doors[index]) attachLeaf(doors[index], [22, 23]);
-  if (index === 2) attachLeaf(cabinet, [37, 38]);
+  if (index === 2) {
+    attachLeaf(cabinet, [37, 38]);
+    attachLeaf(sideDoor, [62, 63]);
+  }
+  if (index === 6) {
+    attachLeaf(drink.can, [65, 66, 67]);
+    attachLeaf(drink.glass, [68, 69, 70]);
+    scene.add(drink.jet);
+  }
   return mesh;
 }
 const position = () => [x, y, z, yaw, pitch, fov];
@@ -493,19 +559,12 @@ function pose(i) {
   // selected shelf, return door and main room after the return trip.
   const poses = [
     thin
-      ? [0.48, -2.61, 1.35, -0.046, -0.132, clamp(42.4 / ratio, 70, 98)]
+      ? [0.48, -2.61, 1.35, -0.084, -0.132, clamp(44.6 / ratio, 70, 103)]
       : [0.51, -2.46, 1.4, -0.19, -0.128, clamp(99 / ratio, 59, 81)],
     thin
       ? [0.005, -1.64, 1.53, 0.014, -0.74, clamp(40 / ratio, 67, 92)]
       : [0.09, -1.52, 1.32, -0.13, -0.565, 57],
-    [
-      0,
-      thin ? -1.27 : 0.66,
-      1.66,
-      0,
-      0.045,
-      thin ? clamp(50 / ratio, 82, 112) : clamp(111 / ratio, 61, 97),
-    ],
+    [0, thin ? -2.52 : -0.14, 1.66, 0, 0.045, fit(0.46, thin ? 0.5 : 0.91)],
     [
       -1.22,
       0.575,
@@ -514,7 +573,7 @@ function pose(i) {
       0.095,
       thin ? 89 : clamp(108 / ratio, 62, 81),
     ],
-    [1.75, -1.42, 1.45, PI, -0.42, thin ? 79 : 60],
+    [1.26, -1.42, 1.45, PI, -0.42, thin ? 79 : 60],
     // Direct link to the new wall, without an extra navigation button.
     [
       0.42,
@@ -525,7 +584,7 @@ function pose(i) {
       clamp((2 * Math.atan(0.465 / ratio) * 180) / PI, 51, 108),
     ],
     [1.39, -1.36, 1.45, PI / 2, 0, thin ? 82 : 62],
-    [1.01, 0.41, 1.65, PI, -0.07, thin ? clamp(46 / ratio, 76, 110) : 50],
+    [0.52, 0.41, 1.65, PI, -0.07, thin ? clamp(46 / ratio, 76, 110) : 50],
     [-1.54, -1.57, 1.49, PI, -0.18, thin ? 88 : 67],
     thin
       ? [0.288, -4.41, 1.55, PI + 0.18, -0.223, fit(0.79, 0.57)]
@@ -643,6 +702,22 @@ function pose(i) {
     [seam.x, seam.y - 2.65, 1.5, 0, -0.108, thin ? 88 : 63],
     [seam.x - 13.2, seam.y - 10.4, 1.52, PI, 0, thin ? 90 : 63],
     [seam.x - 11.04, seam.y - 26.94, 1.52, PI + 0.055, 0, thin ? 90 : 63],
+    null, // 56 follows the cat.
+    // 57–63: Kirill, both sides of the doorway, return, table, poster and AC.
+    [
+      home.x + 2.1,
+      home.y - 1.73,
+      1.49,
+      thin ? -0.873 : -0.793,
+      -0.155,
+      thin ? fit(0.85, 0.51) : fit(0.57, 0.98),
+    ],
+    [-1.69, -13.35, 1.49, -PI / 2, -0.18, thin ? fit(1.0, 0.53) : 76],
+    [-4.41, -13.35, 1.49, PI / 2, -0.18, thin ? fit(1.0, 0.53) : 76],
+    [-1.56, -13.34, 1.48, 0.8, -0.17, thin ? 87 : 65],
+    [home.x + 0.62, home.y + 0.068, 1.218, -PI / 2, -0.415, fit(0.36, 0.357)],
+    [home.x, home.y - 1.16, 1.71, PI, 0.03, fit(0.565, 0.376)],
+    [home.x + 0.1, home.y + 0.23, 1.73, 0, 0.063, fit(0.46, 0.61)],
   ];
   return poses[i];
 }
@@ -666,10 +741,10 @@ function go(i, instant = false) {
 function showRooms(indices) {
   cat.mesh.visible = indices.includes(0);
   rooms.forEach((mesh, i) => (mesh.visible = indices.includes(i)));
-  doors.forEach(
-    ({ pivot }, i) =>
-      (pivot.visible = indices.includes(i) || indices.includes(i + 1)),
-  );
+  passages.forEach(({ pivot, from, to }) => {
+    pivot.visible = indices.includes(from) || indices.includes(to);
+  });
+  drink.glass.pivot.visible = drink.can.pivot.visible = indices.includes(6);
   cabinet.pivot.visible = indices.includes(2);
 }
 function switchRoom(index) {
@@ -703,9 +778,15 @@ function switchRoom(index) {
   );
 }
 function handleFor(door) {
+  if (door === sideDoor)
+    return new T.Vector3(
+      door.x + (active === 2 ? 0.155 : -0.155),
+      door.y + 0.466,
+      1.15,
+    );
   return new T.Vector3(
     door.handleX,
-    door.y + (doors[active] === door ? 0.155 : -0.155),
+    door.y + (active === door.from ? 0.155 : -0.155),
     1.15,
   );
 }
@@ -715,25 +796,40 @@ function nearCabinet() {
 function positionPortal() {
   nearby = null;
   portal.hidden = true;
-  if (crossing || seated || anim || view === catView) return;
+  if (crossing || seated || drinking || anim || view === catView) return;
   let handle, caption;
-  if (active === 4 && inReach(screenCenter)) {
-    nearby = monitor;
-    handle = screenCenter;
-    caption = "Сесть";
-  } else if (nearCabinet() && !cabinet.tween) {
-    nearby = cabinet;
-    handle = cabinet.open ? target.set(-0.62, -14.12, 1.565) : cabinet.handle;
-    caption = cabinet.open ? "Закрыть шкаф" : "Открыть шкаф";
-  } else {
-    for (const door of [doors[active], doors[active - 1]]) {
-      if (!door) continue;
-      handle = handleFor(door);
-      if (!inReach(handle)) continue;
-      nearby = door;
-      caption = titles[active + (door === doors[active] ? 1 : -1)];
-      break;
-    }
+  // At the corner in Damir's room two handles can be in reach. Use the
+  // visible action closest to the sightline, including the cabinet.
+  let score = Infinity;
+  function candidate(action, point, text) {
+    const p = point.clone().project(camera);
+    if (p.z <= 0 || p.z >= 1 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1) return;
+    const distance = hypot(p.x, p.y);
+    if (distance >= score) return;
+    score = distance;
+    nearby = action;
+    handle = point;
+    caption = text;
+  }
+  if (active === 6 && inReach(drink.handle))
+    candidate(drink, drink.handle, "Выпить");
+  if (active === 4 && inReach(screenCenter))
+    candidate(monitor, screenCenter, "Сесть");
+  if (nearCabinet() && !cabinet.tween)
+    candidate(
+      cabinet,
+      cabinet.open ? target.set(-0.62, -14.12, 1.565) : cabinet.handle,
+      cabinet.open ? "Закрыть шкаф" : "Открыть шкаф",
+    );
+  for (const door of passages) {
+    if (active !== door.from && active !== door.to) continue;
+    const point = handleFor(door);
+    if (inReach(point))
+      candidate(
+        door,
+        point,
+        titles[active === door.from ? door.to : door.from],
+      );
   }
   if (!nearby) return;
   const p = target.copy(handle).project(camera);
@@ -781,10 +877,11 @@ function updateCabinet(t) {
   dirty = true;
 }
 function useDoor(door) {
-  if (crossing || seated || !door) return;
+  if (crossing || seated || drinking || !door) return;
+  if (door === drink) return startDrink();
   if (door === monitor) return sit();
   if (door === cabinet) return toggleCabinet();
-  const entering = door === doors[active];
+  const entering = door.from === active;
   const approach = door.approach[entering ? 0 : 1];
   if (!inReach(handleFor(door))) return go(approach);
   resetControls();
@@ -795,7 +892,7 @@ function useDoor(door) {
     entering,
     door,
     approach,
-    to: active + (entering ? 1 : -1),
+    to: entering ? door.to : door.from,
     duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 2250,
   };
   showRooms([active, crossing.to]);
@@ -814,15 +911,25 @@ function traverse(now) {
   const t = duration ? clamp((now - start) / duration, 0, 1) : 1;
   const approach = pose(crossing.approach);
   const dest = door.arrive[entering ? 0 : 1];
-  const through = [
-    door.x,
-    // Move past the end of the open leaf before turning toward the table.
-    door.y + (entering ? -1.32 : 0.7),
-    1.49,
-    entering ? PI : 0,
-    -0.06,
-    approach[5],
-  ];
+  const through =
+    door === sideDoor
+      ? [
+          door.x + (entering ? -1.32 : 0.78),
+          door.y,
+          1.49,
+          entering ? -PI / 2 : PI / 2,
+          -0.06,
+          approach[5],
+        ]
+      : [
+          door.x,
+          // Move past the end of the open leaf before turning toward the table.
+          door.y + (entering ? -1.32 : 0.7),
+          1.49,
+          entering ? PI : 0,
+          -0.06,
+          approach[5],
+        ];
   if (t < 0.18) setPose(interpolate(from, approach, t / 0.18));
   else if (t < 0.68)
     setPose(interpolate(approach, through, clamp((t - 0.33) / 0.35, 0, 1)));
@@ -861,6 +968,7 @@ for (const button of roomButtons) {
   button.onclick = () => {
     if (!room || crossing || seated || modal.open || reader.open) return;
     resetControls();
+    if (drinking) finishDrink();
     if (active !== index) switchRoom(index);
     go(landing, true);
   };
@@ -920,6 +1028,20 @@ function walk(dt) {
     z += (1.52 - z) * dt * 4;
     return;
   }
+  if (active === 6) {
+    const px = clamp(x + dx - home.x, -2.46, 2.6);
+    const py = clamp(
+      y + dy - home.y,
+      px < -1.78 ? -1.64 : -2.47,
+      px < -1.78 ? 1.69 : 2.41,
+    );
+    const distance = hypot(px, py - 0.07);
+    const factor = max(1, 0.94 / max(0.001, distance));
+    x = home.x + factor * px;
+    y = home.y + 0.07 + factor * (py - 0.07);
+    z += (1.46 - z) * dt * 4;
+    return;
+  }
   if (active) {
     const oldX = x;
     x = clamp(x + dx, -2.61, 2.5);
@@ -947,8 +1069,11 @@ function walk(dt) {
     if (active === 4) {
       if (y <= seam.y + 0.095) return slip(5);
       if (
-        ctx && mazeEnabled && dy < 0 &&
-        y < seam.y + 1.8 && Math.abs(x - seam.x) < 1
+        ctx &&
+        mazeEnabled &&
+        dy < 0 &&
+        y < seam.y + 1.8 &&
+        Math.abs(x - seam.x) < 1
       )
         labyrinthAudio().prepare();
       // Slide alongside the desk and chair instead of walking through them.
@@ -982,7 +1107,7 @@ function walk(dt) {
 }
 const target = new T.Vector3();
 // Keep the control below the actual disc, also reachable on small screens.
-const disc = new T.Vector3(1.7784, -2.5834, 0.792);
+const disc = new T.Vector3(1.2884, -2.5834, 0.792);
 const noizeDisc = new T.Vector3(-1.5282, -26.1834, 0.792);
 const anthemDisc = new T.Vector3(0.2516, -15.1166, 0.792);
 const book = new T.Vector3(2.485, -1.36, 1.443);
@@ -1113,6 +1238,37 @@ function draw() {
     pin.style.transform = `translate(${px - 12}px,${py}px)`;
   }
 }
+function startDrink() {
+  if (drinking || active !== 6 || !inReach(drink.handle)) return;
+  resetControls();
+  drinking = { start: performance.now(), from: position(), fromView: view };
+  manual();
+  document.body.classList.add("drinking");
+}
+function finishDrink() {
+  drink.update(0);
+  view = drinking.fromView;
+  setPose(view >= 0 ? pose(view) : drinking.from);
+  drinking = null;
+  document.body.classList.remove("drinking");
+  resetControls();
+}
+function drinkFrame(now) {
+  const t = max(0, (now - drinking.start) / 1000);
+  if (t >= 9.86) return finishDrink();
+  const close = pose(61);
+  const pour =
+    T.MathUtils.smoothstep(t, 4.36, 5.11) -
+    T.MathUtils.smoothstep(t, 8.35, 9.12);
+  close[0] += 0.074 * pour;
+  close[1] -= 0.028 * pour;
+  close[4] += 0.086 * pour;
+  close[5] += 7 * pour;
+  const zoom =
+    T.MathUtils.smoothstep(t, 0, 0.65) - T.MathUtils.smoothstep(t, 9.17, 9.86);
+  setPose(interpolate(drinking.from, close, zoom));
+  drink.update(t);
+}
 function sit() {
   if (active !== 4 || seated || crossing) return;
   if (!inReach(screenCenter)) return go(42);
@@ -1198,7 +1354,8 @@ function frame(t) {
       }
     }
     if (cabinet.tween) updateCabinet(t);
-    if (seated) computerFrame(t);
+    if (drinking) drinkFrame(t);
+    else if (seated) computerFrame(t);
     else if (crossing) traverse(t);
     else if (anim) {
       const { from, dest, duration } = anim;
@@ -1224,7 +1381,7 @@ function frame(t) {
       setPose(next);
       if (f === 1) anim = null;
     }
-    if (!crossing && !seated) walk(dt);
+    if (!crossing && !seated && !drinking) walk(dt);
     if (dirty) draw();
   }
   requestAnimationFrame(frame);
@@ -1245,6 +1402,8 @@ function show(type, id) {
     img.alt = {
       receipt: "Чек из паба Моллис",
       travel: "Карта путешествий Сергея",
+      kirill: "Портрет Кирилла",
+      kuroko: "Баскетбол Куроко",
       loko: "Локомотив Москва",
       noize: "Noize MC • Светлая полоса",
       "naruto-event": "Наруто • Афиша по мотивам 全忍集結 4",
@@ -1337,7 +1496,14 @@ function pointsAtMiniatures(a, b) {
   return active === 1 && ray.ray.intersectsBox(miniatures);
 }
 function pick(a, b) {
-  if (active === 5 || seated || crossing || pointsAtMiniatures(a, b)) return;
+  if (
+    active === 5 ||
+    seated ||
+    drinking ||
+    crossing ||
+    pointsAtMiniatures(a, b)
+  )
+    return;
   const hit = ray.intersectObjects(
     scene.children.filter((m) => m.visible),
     true,
@@ -1346,11 +1512,25 @@ function pick(a, b) {
   if (hit.object === cat.mesh) return go(view === catView ? 0 : catView);
   const k = hit.object.material[hit.face.materialIndex].defines.K;
   if (k === 11) return; // Window scenery stays behind the glass in every room.
+  if (k === 64) return show("kirill");
+  if (k === 62 || k === 63) return useDoor(sideDoor);
   if (k === 22 || k === 23)
     return useDoor(doors.find((d) => d.pivot === hit.object.parent));
   if (active) {
     if (k >= 28 && k <= 30) return show(galleries[active][k - 28]);
     if (k === 10) return show("person", active - 1);
+    if (active === 6) {
+      if (k >= 68 && k <= 70)
+        return inReach(drink.handle) ? startDrink() : go(61);
+      if (k === 19 || (k >= 65 && k <= 67)) return go(view === 61 ? 57 : 61);
+      if (
+        hit.point.y > home.y + 2.42 &&
+        hit.point.z > 2 &&
+        hit.point.x > home.x - 0.1
+      )
+        return go(view === 63 ? 57 : 63);
+      return;
+    }
     if (active === 4) {
       const p = hit.point;
       if (k === 49 || k === 50) return go(view === 49 ? 36 : 49);
@@ -1440,7 +1620,7 @@ function pick(a, b) {
 let drag = null,
   tapped = false;
 canvas.onpointerdown = (e) => {
-  if (seated || drag || !room || crossing) return;
+  if (seated || drinking || drag || !room || crossing) return;
   canvas.setPointerCapture(e.pointerId);
   drag = {
     id: e.pointerId,
@@ -1477,6 +1657,7 @@ canvas.onpointercancel = () => (drag = null);
 canvas.onwheel = (e) => {
   if (
     seated ||
+    drinking ||
     crossing ||
     (e.deltaY < 0 && pointsAtMiniatures(e.clientX, e.clientY))
   )
@@ -1485,7 +1666,7 @@ canvas.onwheel = (e) => {
   fov = clamp(fov + e.deltaY * 0.03, 31, 96);
 };
 function joystick(e) {
-  if (seated || !stick.hasPointerCapture(e.pointerId)) return;
+  if (seated || drinking || !stick.hasPointerCapture(e.pointerId)) return;
   const r = stick.getBoundingClientRect(),
     R = r.width / 2;
   const a = e.clientX - r.left - R,
@@ -1497,7 +1678,7 @@ function joystick(e) {
     "translate(" + touchX * R * 0.55 + "px," + touchY * R * 0.55 + "px)";
 }
 stick.onpointerdown = (e) => {
-  if (seated) return;
+  if (seated || drinking) return;
   stick.setPointerCapture(e.pointerId);
   joystick(e);
 };
@@ -1507,6 +1688,10 @@ stick.onlostpointercapture = () => {
   stick.lastElementChild.style.transform = "";
 };
 window.addEventListener("keydown", (e) => {
+  if (drinking) {
+    if (e.code === "Escape") finishDrink();
+    return;
+  }
   if (seated) {
     if (e.code === "Escape" && seated.stand === null) stand(performance.now());
     return;
@@ -1581,7 +1766,9 @@ function labyrinthAudio() {
       () => {
         mazeEnabled = false;
         syncSound();
-        trackMessage("Не удалось загрузить музыку. Нажмите на динамик ещё раз.");
+        trackMessage(
+          "Не удалось загрузить музыку. Нажмите на динамик ещё раз.",
+        );
       },
     );
   }
@@ -1652,29 +1839,40 @@ async function start() {
   renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false });
   const loader = new T.TextureLoader();
   const done = () => $("#wait progress").value++;
-  const [, data, extra, third, fourth, fifth, maze, kitten, ...textures] =
-    await Promise.all([
-      prepareBook(art).then(done),
-      geometryBytes("room.bin?v=13"),
-      geometryBytes("valera.bin?v=13"),
-      geometryBytes("damir.bin?v=22"),
-      geometryBytes("slava.bin?v=20"),
-      geometryBytes("sergey.bin?v=23"),
-      geometryBytes("backrooms.bin?v=29"),
-      geometryBytes("cat.bin?v=26"),
-      ...maps.map(async (name) => {
-        const path = art(name);
-        const t = await loader.loadAsync(
-          path.endsWith(".webp") ? path + "?v=29" : path,
-        );
-        if (name === "wood.jpg" || name.endsWith(".webp"))
-          t.wrapS = t.wrapT = T.RepeatWrapping;
-        t.anisotropy = min(4, renderer.capabilities.getMaxAnisotropy());
-        done();
-        return t;
-      }),
-    ]);
-  [data, extra, third, fourth, fifth, maze].forEach((bytes, index) => {
+  const [
+    ,
+    data,
+    extra,
+    third,
+    fourth,
+    fifth,
+    maze,
+    sixth,
+    kitten,
+    ...textures
+  ] = await Promise.all([
+    prepareBook(art).then(done),
+    geometryBytes("room.bin?v=30"),
+    geometryBytes("valera.bin?v=13"),
+    geometryBytes("damir.bin?v=30"),
+    geometryBytes("slava.bin?v=20"),
+    geometryBytes("sergey.bin?v=23"),
+    geometryBytes("backrooms.bin?v=29"),
+    geometryBytes("kirill.bin?v=30"),
+    geometryBytes("cat.bin?v=26"),
+    ...maps.map(async (name) => {
+      const path = art(name);
+      const t = await loader.loadAsync(
+        path.endsWith(".webp") ? path + "?v=29" : path,
+      );
+      if (name === "wood.jpg" || name.endsWith(".webp"))
+        t.wrapS = t.wrapT = T.RepeatWrapping;
+      t.anisotropy = min(4, renderer.capabilities.getMaxAnisotropy());
+      done();
+      return t;
+    }),
+  ]);
+  [data, extra, third, fourth, fifth, maze, sixth].forEach((bytes, index) => {
     const local = textures.slice();
     if (index !== 5)
       local[1] = textures[maps.indexOf(viewsOutside[index] + ".jpg")];
@@ -1686,6 +1884,13 @@ async function start() {
   const routes = {
     ...roomRoutes,
     cat: [0, catView],
+    portraits: [0, 2],
+    window: [0, 3],
+    "kirill-door": [2, 58],
+    "kirill-return": [6, 59],
+    "kirill-table": [6, 61],
+    "kirill-poster": [6, 62],
+    "kirill-ac": [6, 63],
     referee: [0, 5],
     book: [0, 6],
     vinyl: [0, 7],

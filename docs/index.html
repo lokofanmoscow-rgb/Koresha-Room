@@ -10,10 +10,10 @@
     <title>Комната корешей</title>
     <meta
       name="description"
-      content="Четыре портрета, две банки и один чек. Загляни в комнату корешей."
+      content="Пять портретов, две банки и один чек. Загляни в комнату корешей."
     />
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="room.css?v=29" />
+    <link rel="stylesheet" href="room.css?v=30" />
   </head>
   <body>
     <canvas
@@ -79,6 +79,7 @@
       <button data-room="damir">Дамир</button>
       <button data-room="slava">Слава</button>
       <button data-room="sergey">Сергей</button>
+      <button data-room="kirill">Кирилл</button>
     </nav>
     <dialog id="reader" aria-label="Летопись корешей">
       <button class="put-back" aria-label="Вернуть на полку">×</button>
@@ -128,7 +129,12 @@
           В комнате Дамира нажмите на шкаф, чтобы подойти к нему, а затем на
           «Открыть шкаф». Нажмите на тарелку, чтобы рассмотреть эчпочмак. Ещё
           одно нажатие вернёт вас к общему виду. Дверь справа от шкафа
-          ведёт в комнату Славы.
+          ведёт в комнату Славы. За углом справа от неё дверь к Кириллу.
+        </p>
+        <p>
+          В комнате Кирилла нажмите на стол, чтобы приблизиться, или подойдите
+          к бокалу и нажмите «Выпить». Когда пустой бокал вернётся на стол,
+          из банки снова нальётся пиво. Повторять можно сколько угодно.
         </p>
         <p>
           У Славы нажмите на буузы или гренки, чтобы рассмотреть каждое
@@ -174,8 +180,8 @@
     </dialog>
     <div id="wait">
       <div>Комната корешей</div>
-      <progress max="41" value="0"></progress>
+      <progress max="46" value="0"></progress>
     </div>
-    <script defer src="room.js?v=29"></script>
+    <script defer src="room.js?v=30"></script>
   </body>
 </html>

@@ -6,7 +6,7 @@
 #include <fstream>
 #include <vector>
 using namespace std;
-static bool hasDisplay, hasCabinet, hasBalloon, hasComputer;
+static bool hasDisplay, hasCabinet, hasBalloon, hasComputer, hasSpaten;
 struct Vec {
   float x, y, z;
   Vec operator+(Vec b) const { return {x + b.x, y + b.y, z + b.z}; }
@@ -233,6 +233,8 @@ Vec lighting(Vertex v) {
   int k = v.kind;
   if (k == 51)
     return {.87f, .9f, .95f};
+  if (k == 71)
+    return {1.8f, 1.8f, 1.8f};
   if (k == 8)
     return {1.1f, 1.1f, 1.1f};
   if (k == 11)
@@ -277,13 +279,16 @@ Vec lighting(Vertex v) {
       Vec{.51, .419, .348} * ((.13 + .87 * ao) * up * (.84 + .3 * top)) +
       Vec{.32, .42, .49} * (proximity * ao) + Vec{1.08, 1.19, 1.29} * day +
       Vec{1.56, 1.19, .67} * sun;
-  Vec lamp = (hasDisplay || hasCabinet || hasBalloon || hasComputer ? Vec{-2.28, -2.16, 1.7}
-                                       : Vec{2.32, 2.31, 1.7}) -
-             p;
+  bool gallery =
+      !(hasDisplay || hasCabinet || hasBalloon || hasComputer || hasSpaten);
+  Vec lamp = (gallery ? Vec{2.36, -2.50, 1.7} : Vec{-2.28, -2.16, 1.7}) - p;
   light = light +
           Vec{1, .53, .18} * (ao * (.23 + .82 * max(0.f, n.dot(lamp.unit()))) /
                               (.21 + lamp.dot(lamp) * 2.1));
-  for (float x : {-1.74f, -.58f, .58f, 1.74f}) {
+  for (int i = 0; i < (gallery ? 5 : hasSpaten ? 1 : 4); ++i) {
+    float x = gallery     ? (i - 2) * 1.03f
+              : hasSpaten ? -1.03f
+                          : (i - 1.5f) * 1.16f;
     float dz = 3 - p.z, dx = p.x - x;
     if (dz < 0)
       continue;
@@ -308,6 +313,8 @@ Vec lighting(Vertex v) {
     light = light + Vec{1, .72, .44} * (ao * f);
   };
   if (p.z < 2.56f) {
+    if (hasSpaten && p.y < -2.3f)
+      posterLight(p.x, 2.9f + p.y);
     if (hasDisplay && p.x > 2.4f)
       for (float y : {1.52f, .08f, -1.5f})
         posterLight(p.y - y, 3.f - p.x);
@@ -343,12 +350,12 @@ Vec lighting(Vertex v) {
     float fill = (.34f + .66f * ao) * (.49f + .55f * key);
     light = light * .36f + Vec{1, .98, .955} * fill;
   }
-  if ((k >= 28 && k <= 30) || k == 10 || k == 20 || k == 21 ||
+  if ((k >= 28 && k <= 30) || k == 10 || k == 64 || k == 20 || k == 21 ||
       (k >= 14 && k <= 17))
     light = light * .43 + Vec{.68, .64, .59};
   if (k == 34 && p.z < .821f)
     light = light * (.44f + .56f * ao);
-  if (k == 37 || k == 38)
+  if (k == 37 || k == 38 || k == 62 || k == 63)
     light = light * .38f + Vec{.55f, .49f, .41f};
   if (k == 12 || k == 13)
     light = light * .61 + Vec{.49, .47, .44};
@@ -376,6 +383,7 @@ int main() {
     if (fixtures.empty())
       return 3;
   }
+  hasSpaten = any_of(v.begin(), v.end(), [](const Vertex &p) { return p.kind == 65; });
   hasDisplay =
       any_of(v.begin(), v.end(), [](const Vertex &p) { return p.kind == 25; });
   hasCabinet =
@@ -389,7 +397,8 @@ int main() {
                     [&](const Quad &face) {
                       int layer = v[face.a].kind;
                       return layer == 8 || layer == 37 || layer == 38 ||
-                             layer == 51 || layer == 55 ||
+                             layer == 51 || layer == 55 || layer == 62 ||
+                             layer == 63 || (layer >= 65 && layer <= 71) ||
                              (layer == 58 && v[face.a].pos.z > 3.10f);
                     }),
           q.end());

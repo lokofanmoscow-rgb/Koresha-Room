@@ -8,6 +8,7 @@ build = Path("build")
 build.mkdir(exist_ok=True)
 assets = {}
 for path in [
+    docs / "kirill.bin",
     docs / "room.bin",
     docs / "cat.bin",
     docs / "valera.bin",
@@ -27,13 +28,15 @@ for path in [
     )
 source = Path("src/viewer.js").read_text()
 for expression in [
+    '"art/landscape.jpg?v=30"',
     '"art/damir.jpg?v=22"',
     '"art/loko.jpg?v=21"',
     '"art/" + name',
-    '"room.bin?v=13"',
+    '"kirill.bin?v=30"',
+    '"room.bin?v=30"',
     '"cat.bin?v=26"',
     '"valera.bin?v=13"',
-    '"damir.bin?v=22"',
+    '"damir.bin?v=30"',
     '"slava.bin?v=20"',
     '"sergey.bin?v=23"',
     '"backrooms.bin?v=29"',
@@ -51,21 +54,23 @@ js = subprocess.check_output(
     input=source.encode(),
 ).decode()
 css = (docs / "room.css").read_text().replace("url(art/friends.jpg)", "var(--friends)")
+css = css.replace("url(art/kirill.jpg)", "var(--kirill)")
 html = (
     (docs / "index.html")
     .read_text()
     .replace(
-        '<link rel="stylesheet" href="room.css?v=29" />', "<style>" + css + "</style>"
+        '<link rel="stylesheet" href="room.css?v=30" />', "<style>" + css + "</style>"
     )
 )
 code = (
     "const files="
     + json.dumps(assets)
+    + ';document.body.style.setProperty("--kirill","url("+files["art/kirill.jpg"]+")");'
     + ';document.body.style.setProperty("--friends","url("+files["art/friends.jpg"]+")");'
     + js
 )
 html = html.replace(
-    '<script defer src="room.js?v=29"></script>', "<script>" + code + "</script>"
+    '<script defer src="room.js?v=30"></script>', "<script>" + code + "</script>"
 )
 (build / "Koresha-Room.html").write_text(
     html + "<!--" + (docs / "credits.txt").read_text() + "-->"
