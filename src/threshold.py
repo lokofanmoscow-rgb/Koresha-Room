@@ -6,7 +6,7 @@ import numpy as np
 def tape(grid, inside):
     # Offset the ribbon over each moulding instead of burying it in the wall.
     profile = (
-        [(0, 0.023), (0.099, 0.023), (0.112, 0.004)]
+        [(0, 0.004)]
         if inside
         else [
             (0, 0.096),

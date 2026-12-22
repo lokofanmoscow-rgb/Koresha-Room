@@ -21,8 +21,8 @@ sc.name = "Закулисье"
 sc.render.engine = "CYCLES"
 sc.cycles.samples = 64
 sc.cycles.use_denoising = False
-sc.render.resolution_x = 1600
-sc.render.resolution_y = 960
+sc.render.resolution_x = 1920
+sc.render.resolution_y = 1080
 sc.world = bpy.data.worlds.new("За стеной")
 sc.world.color = (0.001, 0.001, 0.001)
 sc.view_settings.view_transform = "AgX"
@@ -32,8 +32,8 @@ H = 3.12
 # Material ids 51–61: tape, wallpaper, carpet, grid, diffusers, wood,
 # upholstery, enamel, brass, patterned cloth, dark glass.
 texture = {
-    52: ("flock.webp", 1.06),
-    53: ("pile.webp", 3.6),
+    52: ("flock.webp", 1.59),
+    53: ("pile.webp", 2.4),
     54: ("baffle.webp", 1.2),
     56: ("wood.jpg", 1.2),
 }
@@ -54,7 +54,7 @@ def pose(name, center=(0, 0, 0), angles=(0, 0, 0)):
     offset = np.array(center)
 
 
-def grid(c, p, k=58, uv=None, n=None):
+def grid(c, p, k=58, uv=None, n=None, cutouts=None):
     p = np.asarray(p)
     h, w, _ = p.shape
     if n is None:
@@ -73,6 +73,8 @@ def grid(c, p, k=58, uv=None, n=None):
             )
         uv = uv / texture[k][1]
     i = np.arange(h * w).reshape(h, w)[:-1, :-1].ravel()
+    if cutouts is not None:
+        i = i[~cutouts.ravel()]
     f = np.stack([i, i + 1, i + 1 + w, i + w], axis=1)
     groups.setdefault((part, c, k), []).append(
         (
@@ -136,27 +138,15 @@ def block(x1, y1, x2, y2):
 
 
 def surface(col, start, end, lo, hi, k=52, step=0.155):
-    # Interior-facing wall panels, plus a narrow rounded vinyl kick strip.
+    # The paper runs down to the carpet with a narrow shadow gap.
     a, b = np.r_[start, 0.0], np.r_[end, 0.0]
     d = b - a
-    normal = np.array([d[1], -d[0], 0]) / np.linalg.norm(d)
     u = span(np.linalg.norm(d), step) / np.linalg.norm(d) + 0.5
     z = np.linspace(lo, hi, 1 + ceil((hi - lo) / step))
     if lo == 0:
-        z = np.unique(np.r_[z, 0.125, 0.195, hi - 0.065])
+        z = np.unique(np.r_[z, 0.012, 0.045, hi - 0.044, hi - 0.012])
     p = a + u[None, :, None] * d + z[:, None, None] * np.array([0, 0, 1])
     grid(col, p, k)
-    if lo > 0:
-        return
-    profile = np.array([[0.017, 0], [0.017, 0.087], [0.014, 0.099], [0.002, 0.102]])
-    u = np.linspace(0, 1, 1 + ceil(np.linalg.norm(d) / 0.32))
-    trim = (
-        a
-        + u[None, :, None] * d
-        + profile[:, 0, None, None] * normal
-        + profile[:, 1, None, None] * [0, 0, 1]
-    )
-    grid("bd994e", trim)
 
 
 overhead = []
@@ -168,7 +158,7 @@ def wall(x1, y1, x2, y2, lo=0, hi=H):
         block(x1, y1, x2, y2)
     else:
         overhead.append((x1, y1, x2, y2))
-    color = rng.choice(["e3bf5b", "e9c866", "e5c25b", "e8c769", "e6c365"])
+    color = rng.choice(["dfd285", "e1d489", "e1d485", "ded083", "e2d58c"])
     ring = [(x1, y1), (x2, y1), (x2, y2), (x1, y2)]
     for a, b in zip(ring, ring[1:] + ring[:1]):
         surface(color, a, b, lo, hi)
@@ -177,7 +167,7 @@ def wall(x1, y1, x2, y2, lo=0, hi=H):
             span(x2 - x1, 0.21) + (x2 + x1) * 0.5, span(y2 - y1, 0.21) + (y2 + y1) * 0.5
         )
         grid(
-            "d4bb79",
+            "d6ca8e",
             np.stack([x, y, np.full_like(x, height)], axis=2)[
                 :: (-1 if height == lo else 1)
             ],
@@ -194,10 +184,7 @@ for i in range(-10, 10):
         x, y = np.meshgrid(
             span(2.4, step) + 2.4 * i + 1.2, span(2.4, step) + 2.4 * j + 1.2
         )
-        grid("e3d19a", np.stack([x, y, np.zeros_like(x)], axis=2), 53)
-pose("Потолок")
-x, y = np.meshgrid(span(X * 2, 0.24), span(Y, 0.24) + Y * 0.5)
-grid("e1cb94", np.stack([x, y, np.full_like(x, H)], axis=2)[::-1], 54)
+        grid("dbd2a4", np.stack([x, y, np.zeros_like(x)], axis=2), 53)
 pose("Периметр")
 for a, b in [
     ((-X, 0), (-X, Y)),
@@ -205,7 +192,7 @@ for a, b in [
     ((X, Y), (X, 0)),
     ((X, 0), (-X, 0)),
 ]:
-    surface("e9c666", a, b, 0, H)
+    surface("e0d487", a, b, 0, H)
 
 pose("Обратная сторона")
 tape(grid, inside=True)
@@ -218,7 +205,7 @@ for rect in [
     (7.2, 0, 7.8, 3.0),
     (-6.6, 6, -5.4, 7.2),
     (5.4, 4.8, 6.6, 6.0),
-    (6.6, 9, 10.8, 10.2),
+    (6.6, 9, 10.2, 10.2),
     (-9.6, 10.8, -4.8, 11.4),
     (-2.4, 11.4, 1.8, 12),
     (1.2, 12, 1.8, 15.6),
@@ -226,15 +213,15 @@ for rect in [
     (-8.4, 14.4, -3.6, 15),
     (-4.2, 15, -3.6, 18),
     (-1.2, 18.6, 5.4, 19.2),
-    (8.4, 13.2, 10.8, 13.8),
-    (9.6, 16.8, 10.8, 18),
+    (8.4, 13.2, 10.2, 13.8),
+    (9.6, 16.8, 10.2, 18),
 ]:
     wall(*rect)
 for rect in [
     (-4.8, 10.8, -2.4, 11.4),
     (1.8, 11.4, 4.8, 12),
     (-7.8, 0, -7.2, 4.2),
-    (6.6, 4.8, 10.8, 5.4),
+    (6.6, 4.8, 10.2, 5.4),
     (6, 13.2, 8.4, 13.8),
 ]:
     wall(*rect, 2.34, H)
@@ -272,25 +259,25 @@ for rect in [
     wall(*rect)
 pose("Восток • анфилада")
 for rect in [
-    (10.8, 2.4, 11.4, 19.2),
-    (10.8, 22.2, 11.4, 33.6),
-    (10.8, 36, 11.4, 46.8),
-    (14.4, 0, 15, 7.2),
-    (14.4, 9.6, 15, 25.2),
-    (14.4, 28.2, 15, 39.6),
-    (14.4, 42, 15, 49.8),
-    (15, 4.2, 21, 4.8),
+    (10.2, 2.4, 10.8, 24.6),
+    (10.2, 27.6, 10.8, 33.6),
+    (10.2, 36, 10.8, 46.8),
+    (15.6, 0, 16.2, 7.2),
+    (15.6, 9.6, 16.2, 25.2),
+    (15.6, 28.2, 16.2, 39.6),
+    (15.6, 42, 16.2, 49.8),
+    (16.2, 4.2, 21, 4.8),
     (17.4, 7.8, 18.6, 9),
     (21, 7.8, 21.6, 14.4),
-    (15, 12, 18.6, 12.6),
+    (16.2, 12, 18.6, 12.6),
     (17.4, 15.6, 18, 21),
     (18, 20.4, 21, 21),
     (20.4, 23.4, 21.6, 24.6),
-    (15, 27, 21, 27.6),
+    (16.2, 27, 21, 27.6),
     (17.4, 30, 18, 34.8),
     (20.4, 30, 24, 30.6),
     (20.4, 33.6, 21, 41.4),
-    (15, 37.2, 18, 37.8),
+    (16.2, 37.2, 18, 37.8),
     (17.4, 41.4, 18, 47.4),
     (21, 44.4, 24, 45),
     (21, 48, 21.6, 52.8),
@@ -300,8 +287,6 @@ for rect in [
     (7.2, 33.6, 8.4, 34.8),
 ]:
     wall(*rect)
-for y in [4.2, 45.6]:
-    wall(11.4, y, 14.4, y + 0.6, 2.54)
 pose("Север • лес колонн")
 for x in [-21, -17.4, -13.8, -10.2, -6.6]:
     for y in [34.2, 37.8, 41.4, 45, 48.6]:
@@ -316,7 +301,7 @@ for rect in [
     (1.2, 42.6, 7.8, 43.2),
     (0.6, 39.6, 1.2, 43.2),
     (0.6, 46.2, 1.2, 52.8),
-    (4.2, 46.2, 11.4, 46.8),
+    (4.2, 46.2, 10.2, 46.8),
     (7.2, 49.2, 8.4, 50.4),
 ]:
     wall(*rect)
@@ -326,31 +311,52 @@ for y in [34.2, 41.4, 48.6]:
 walls = blockers.copy()
 
 
-def ceiling_panel(x, y, level):
-    # A shallow diffusing box seated in the T-bars.
-    for z, dx, dy, col, k in [
-        (H - 0.009, 0.609, 1.207, "958666", 58),
-        (H - 0.012, 0.585, 1.185, "dfd6b3", 58),
-        (H - 0.016, 0.549, 1.15, "fafff4", 55 if level else 58),
-    ]:
-        if x == 12.9:
-            dx, dy = dy, dx
-        u, v = np.meshgrid([-dx / 2, dx / 2], [dy / 2, -dy / 2])
-        grid(
-            "8c805b" if not level and k == 58 else col,
-            np.stack([x + u, y + v, np.full_like(u, z)], axis=2),
-            k,
+# Fluorescent troffers replace two 60 cm tiles. Each one has a folded
+# aluminium lip, a recessed opal lens and a separate rectangular emitter.
+openings = set()
+
+
+def ceiling_panel(x, y, level, crosswise=False):
+    width, length = (1.2, 0.6) if crosswise else (0.6, 1.2)
+    for sign in (-1, 1):
+        cx = x + (sign * 0.3 if crosswise else 0)
+        cy = y + (0 if crosswise else sign * 0.3)
+        openings.add((round(cx / 0.6 - 0.5), round(cy / 0.6 - 0.5)))
+    sections = [
+        (-0.0105, -0.004),
+        (0.012, -0.004),
+        (0.017, -0.009),
+        (0.023, -0.009),
+        (0.026, 0.004),
+    ]
+    outline = []
+    for inset, rise in sections:
+        a, b = width / 2 - inset, length / 2 - inset
+        outline.append(
+            [
+                (x + i, y + j, H + rise)
+                for i, j in [(-a, b), (a, b), (a, -b), (-a, -b), (-a, b)]
+            ]
         )
+    grid("ece9c2" if level else "dedab9", outline)
+    u, v = np.meshgrid(np.linspace(-a, a, 7), np.linspace(b, -b, 7))
+    lens = np.stack(
+        [x + u, y + v, H + 0.004 - 0.002 * (1 - (u / a) ** 2) * (1 - (v / b) ** 2)],
+        axis=2,
+    )
+    if crosswise:
+        lens = np.rot90(lens)
+    grid("f8f6df" if level else "999464", lens, 55 if level else 58)
     if level:
-        lights.append((x, y, H - 0.044, level))
+        lights.append((x, y, H - 0.012, level, 2 * a, 2 * b))
 
 
 vents = [
     (-2.7, 2.7),
     (3.3, 8.7),
     (-10.5, 12.3),
-    (12.9, 10.5),
-    (12.9, 39.9),
+    (16.5, 10.5),
+    (9.3, 39.9),
     (8.7, 30.3),
     (-7.5, 43.5),
     (-1.5, 26.1),
@@ -365,10 +371,10 @@ for ix in range(-13, 14):
         y = 1.2 + iy * 2.4
         if abs(x) >= 23.9:
             continue
-        if 11.4 < x < 14.4:
+        if 10.8 < x < 15.6:
             continue
         elif -8 < x < 8 and y < 11:
-            intensity = rng.uniform(0.82, 1.10)
+            intensity = rng.uniform(0.65, 0.84)
         else:
             if (ix + iy) % 2 and not (-21 < x < -5 and y > 33):
                 continue
@@ -380,7 +386,7 @@ for ix in range(-13, 14):
                 continue
             if rng.random() < 0.05:
                 continue
-            intensity = rng.uniform(0.95, 1.41) if rng.random() > 0.13 else 0
+            intensity = rng.uniform(1.05, 1.38) if rng.random() > 0.13 else 0
         if any(
             a - 0.29 < x < b + 0.29 and c - 0.59 < y < d + 0.59
             for a, c, b, d in walls + overhead
@@ -388,13 +394,44 @@ for ix in range(-13, 14):
             continue
         if any(abs(x - a) < 0.59 and abs(y - b) < 0.88 for a, b in vents + missing):
             continue
+        # Leave dark bays beyond the atrium and beside the eastern hall.
+        if (x > 7 and 32 < y < 43) or (-4 < x < 6 and 14 < y < 18):
+            intensity = 0
         ceiling_panel(x, y, intensity)
 # A single run of crosswise lights, with two banks out of service.
-for i in range(28):
-    y = 1.5 + 1.8 * i
-    if i in (0, 1, 2, 4, 5, 6, 7, 8, 19, 20, 21, 22, 25):
-        continue
-    ceiling_panel(12.9, y, 1.57 if i not in (3, 18) else 0)
+for i in range(22):
+    y = 1.5 + 2.4 * i
+    ceiling_panel(13.2, y, 0 if i in (7, 8, 9, 10, 15, 16, 17, 18) else 1.85, True)
+
+# Real stepped T-section rails. Share vertices between modules and cut
+# openings for the fittings, preserving grazing silhouettes in WebGL.
+pose("Подвесной потолок • 600 × 600")
+
+
+def rails(first, last):
+    return np.r_[
+        first * 0.6,
+        (
+            np.arange(first, last)[:, None] * 0.6 + [0.008, 0.011, 0.300, 0.589, 0.592]
+        ).ravel(),
+        last * 0.6,
+    ]
+
+
+x, y = np.meshgrid(rails(-40, 40), rails(0, 88)[::-1])
+rim = np.minimum(abs(x - 0.6 * np.rint(x / 0.6)), abs(y - 0.6 * np.rint(y / 0.6)))
+depth = np.where(rim < 0.009, 0.003, 0)
+cells_x = np.floor((x[1:, 1:] + x[:-1, :-1]) / 1.2).astype(int)
+cells_y = np.floor((y[1:, 1:] + y[:-1, :-1]) / 1.2).astype(int)
+holes = np.zeros((88, 80), dtype=bool)
+for i, j in openings:
+    holes[j, i + 40] = True
+grid(
+    "ddd6ad",
+    np.stack([x, y, H - depth], axis=2),
+    54,
+    cutouts=holes[cells_y, cells_x + 40],
+)
 
 # A few recessed HVAC returns, cable covers, outlets and split wall plates.
 pose("Вытяжки")
@@ -411,9 +448,9 @@ for x, y, angle in [
     (-5.4, 6.6, 90),
     (-1.71, 11.4, 0),
     (6, 15, 90),
-    (11.4, 5.1, 90),
-    (14.4, 15.9, -90),
-    (14.4, 30.9, -90),
+    (10.8, 5.1, 90),
+    (15.6, 15.9, -90),
+    (15.6, 30.9, -90),
     (-11.4, 25.8, 90),
     (-7.2, 18.6, 90),
     (4.2, 38.4, -90),
@@ -471,7 +508,17 @@ def material(c, k):
     rgb = [(v / 255.0) ** 2.2 for v in bytes.fromhex(c)] + [1.0]
     m.diffuse_color = rgb
     bs.inputs["Base Color"].default_value = rgb
-    bs.inputs["Roughness"].default_value = {56: 0.38, 59: 0.32, 61: 0.18}.get(k, 0.84)
+    bs.inputs["Roughness"].default_value = {
+        52: 0.74,
+        53: 0.94,
+        54: 0.81,
+        55: 0.34,
+        56: 0.38,
+        59: 0.32,
+        61: 0.18,
+    }.get(k, 0.84)
+    if k == 53:
+        bs.inputs["Sheen Weight"].default_value = 0.18
     if k == 59:
         bs.inputs["Metallic"].default_value = 0.67
     if k == 55:
@@ -492,7 +539,12 @@ def material(c, k):
         link(mix.outputs[0], bs.inputs["Base Color"])
         bump = nd.new("ShaderNodeBump")
         bump.location = (-330, -145)
-        bump.inputs["Distance"].default_value = 0.002
+        bump.inputs["Distance"].default_value = {
+            52: 0.0018,
+            53: 0.005,
+            54: 0.003,
+            56: 0.001,
+        }[k]
         bump.inputs["Strength"].default_value = 0.48
         link(image.outputs[0], bump.inputs["Height"])
         link(bump.outputs[0], bs.inputs["Normal"])
@@ -586,7 +638,7 @@ if "--bake" in sys.argv:
         lit = nodes.new("ShaderNodeEmission")
         lit.location = (155, 570)
         link(mul.outputs[0], lit.inputs[0])
-        lit.inputs[1].default_value = {56: 1.75, 55: 1.12, 57: 1.1}.get(k, 1.0)
+        lit.inputs[1].default_value = {56: 1.75, 55: 0.96, 57: 1.1}.get(k, 1.0)
         choice = nodes.new("ShaderNodeMixShader")
         choice.location = (410, 375)
         link(bs.outputs[0], choice.inputs[1])
@@ -601,27 +653,28 @@ if "--bake" in sys.argv:
         output.location = (675, 390)
         link(choice.outputs[0], output.inputs[0])
 
-for x, y, z, power in lights:
+for x, y, z, power, width, length in lights:
     lamp = bpy.data.lights.new("Люминесцентная лампа", "AREA")
     lamp.shape = "RECTANGLE"
-    lamp.size, lamp.size_y = (1.12, 0.54) if x == 12.9 else (0.54, 1.12)
+    lamp.size, lamp.size_y = width, length
     lamp.energy = 52 * power
     lamp.color = (1, 0.96, 0.8)
     obj = bpy.data.objects.new(lamp.name, lamp)
     obj.location = (x, y, z)
     sc.collection.objects.link(obj)
 for name, center, target in [
-    ("Анфилада", (12.9, 4.5, 1.5), (12.9, 15, 1.43)),
+    ("Боковой проход", (11.06, 25.38, 1.53), (11.52, 39, 1.53)),
+    ("Анфилада", (13.2, 10.4, 1.52), (13.2, 21, 1.52)),
     ("Вход", (0, 0.36, 1.52), (0, 6.5, 1.3)),
 ]:
     cam = bpy.data.objects.new(name, bpy.data.cameras.new(name))
     cam.location = center
-    cam.data.lens = 18
+    cam.data.lens = 16.8 if name == "Анфилада" else 19
     cam.rotation_euler = (
         (Vector(target) - Vector(center)).to_track_quat("-Z", "Y").to_euler()
     )
     sc.collection.objects.link(cam)
-sc.camera = cam
+sc.camera = bpy.data.objects["Анфилада"]
 for area in bpy.context.screen.areas:
     if area.type == "VIEW_3D":
         area.spaces.active.region_3d.view_perspective = "CAMERA"

@@ -44,76 +44,188 @@ const int S = 80;
 Vec sphere[S];
 struct Panel {
   Vec pos;
-  float power;
+  float power, width, height;
 };
 vector<Panel> fixtures;
 
-// The large room has no daylight. Integrate the visible part of each local
-// diffuser and use longer probes for the warm, low-frequency bounced light.
-Vec backlight(Vertex v) {
-  if (v.kind == 55)
-    return {1, 1, 1};
-  Vec p = v.pos, n = v.n, o = p + n * .002f;
-  float contact = 0, space = 0, key = 0, fill = 0, halo = 0;
-  for (int i = 0; i < 48; i++) {
-    Vec d = sphere[(i * 23) % S];
-    float w = n.dot(d);
-    if (w < 0) {
-      d = d * (-1);
-      w = -w;
-    }
-    contact += w * openRay(o, d, .36f);
-    if (i % 3 == 0)
-      space += w * openRay(o, d, 1.35f);
-  }
-  contact = min(1.f, contact / 24);
-  space = min(1.f, space / 8);
+// Integrate rectangular ceiling diffusers and diffuse interreflection on the
+// actual room mesh. Cache hemisphere hits for the next orders of reflection.
+Vec product(Vec a, Vec b) { return {a.x * b.x, a.y * b.y, a.z * b.z}; }
+Vec cross(Vec a, Vec b) {
+  return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+}
+Vec origin(Vertex v) {
+  Vec p = v.pos + v.n * .002f;
+  p.z = clamp(p.z, .001f, 3.116f);
+  p.x = clamp(p.x, -23.999f, 23.999f);
+  p.y = clamp(p.y, .001f, 52.799f);
+  return p;
+}
+float panelLight(Vertex v) {
+  if (v.kind == 55 || v.n.z < -.999f)
+    return 0;
+  Vec o = origin(v);
+  float sum = 0;
   for (auto &lamp : fixtures) {
     Vec ray = lamp.pos - o;
-    bool crosswise = abs(lamp.pos.x - 12.9f) < .01f;
     float r2 = ray.dot(ray);
-    if (r2 > 56)
+    if (r2 > 156 || ray.z < 0 || v.n.dot(ray) < -.68f)
       continue;
-    // Ambient samples below the grid also light the ceiling.
-    Vec low = Vec{0, 0, -.55f} + ray;
-    float breadth = 1 / (1 + .18f * low.dot(low));
-    if (openRay(o, low.unit(), low.norm())) {
-      fill += breadth * breadth * lamp.power;
-      if (v.kind == 54) {
-        float dx = max(0.f, abs(ray.x) - (crosswise ? .53f : .25f));
-        float dy = max(0.f, abs(ray.y) - (crosswise ? .25f : .53f));
-        halo += expf(-9.f * (dx * dx + dy * dy));
-      }
-    }
-    if (ray.z < .01f || n.dot(ray) < -.64f)
-      continue;
-    float sum = 0;
-    int count = r2 < 16 ? 12 : 4;
-    for (int i = 0; i < count; i++) {
-      float u = .52f * ((i * 5 % count + .5f) / count - .5f);
-      float t = 1.09f * ((i + .5f) / count - .5f);
-      Vec d = ray + (crosswise ? Vec{t, u, 0} : Vec{u, t, 0});
-      float length = d.norm();
+    int count = r2 < 16 ? 48 : (r2 < 42 ? 16 : 4);
+    float flux = 0;
+    for (int i = 0; i < count; ++i) {
+      // Stratified low-discrepancy quadrature across the luminous area.
+      float u = lamp.width * (((i * 13) % count + .5f) / count - .5f);
+      float t = lamp.height * ((i + .5f) / count - .5f);
+      Vec d = ray + Vec{u, t, 0};
+      float r = d.norm();
       d = d.unit();
-      float w = max(0.f, d.dot(n)) * d.z;
+      float w = v.n.dot(d) * d.z;
       if (w > 0)
-        sum += w * openRay(o, d, length) / (.48f + length * length);
+        flux += w * openRay(o, d, r) / (.07f + r * r);
     }
-    key += sum * lamp.power / count;
+    sum += flux * lamp.power / count;
   }
-  float f = 1 - expf(-fill * 1.04f);
-  float occlusion = (.10f + .90f * contact) * (.64f + .36f * space);
-  float bounce = (.015f + .46f * f) * occlusion;
-  float direct = key * 1.18f;
-  if (p.x >= 11.39f && p.x <= 14.41f && p.y > 4.8f) {
-    // Deeper shadows after leaving the bright hall.
-    bounce *= .33f + .67f * f;
+  return sum;
+}
+
+struct Bounce {
+  unsigned face;
+  float u, v;
+};
+Bounce hit(Vec p, Vec d, float &nearby) {
+  RTCRayHit h{};
+  h.ray.org_x = p.x;
+  h.ray.org_y = p.y;
+  h.ray.org_z = p.z;
+  h.ray.dir_x = d.x;
+  h.ray.dir_y = d.y;
+  h.ray.dir_z = d.z;
+  h.ray.mask = ~0u;
+  h.ray.tnear = .0004f;
+  h.ray.tfar = 68;
+  h.hit.geomID = RTC_INVALID_GEOMETRY_ID;
+  rtcIntersect1(scene, &h);
+  if (h.hit.geomID != RTC_INVALID_GEOMETRY_ID)
+    nearby += max(0.f, 1 - h.ray.tfar / .26f);
+  if (h.hit.geomID == RTC_INVALID_GEOMETRY_ID ||
+      d.dot({h.hit.Ng_x, h.hit.Ng_y, h.hit.Ng_z}) > 0)
+    return {~0u, 0, 0};
+  return {h.hit.primID, h.hit.u, h.hit.v};
+}
+void backlight(const vector<Vertex> &vertices, const vector<Quad> &faces,
+               vector<Vec> &light) {
+  const size_t nv = vertices.size();
+  constexpr int samples = 192;
+  vector<Bounce> taps(nv * samples);
+  vector<Vec> albedo(nv), incident(nv), reflected(nv), next(nv), smooth(nv);
+  vector<float> weights(nv), contact(nv);
+  for (auto q : faces)
+    for (unsigned i : {q.a, q.b, q.c, q.d})
+      weights[i]++;
+#pragma omp parallel for schedule(dynamic, 64)
+  for (size_t i = 0; i < nv; i++) {
+    auto v = vertices[i];
+    if (v.kind == 55 || v.kind == 51)
+      continue;
+    // Effective matte reflectance. The base colour of the paper tints
+    // both the ceiling and the carpet, even far from the light panels.
+    auto reflect = [](float channel) {
+      return .052f + .76f * powf(channel / 255, 2.1f);
+    };
+    albedo[i] = {reflect(v.color.x), reflect(v.color.y), reflect(v.color.z)};
+    Vec p = origin(v);
+    Vec tangent =
+        cross(v.n, abs(v.n.z) > .9f ? Vec{0, 1, 0} : Vec{0, 0, 1}).unit();
+    Vec bitangent = cross(v.n, tangent);
+    float phase = (unsigned(i) * 2654435761u) * (6.2831853f / 4294967296.f);
+    for (int j = 0; j < samples; j++) {
+      float a = phase + 2.39996323f * j;
+      float r2 = (j + .5f) / samples;
+      Vec d = (tangent * cosf(a) + bitangent * sinf(a)) * sqrtf(r2) +
+              v.n * sqrtf(1 - r2);
+      taps[i * samples + j] = hit(p, d, contact[i]);
+    }
+    light[i] = incident[i] = Vec{1.f, 1.f, .915f} * (2.12f * panelLight(v));
   }
-  Vec color = Vec{1.13, .96, .64} * bounce + Vec{1.08, 1.02, .92} * direct;
-  if (v.kind == 54)
-    color =
-        color + Vec{.25, .21, .115} * (f * contact) + Vec{.30, .36, .46} * halo;
-  return {sqrtf(color.x), sqrtf(color.y), sqrtf(color.z)};
+  for (int bounce = 0; bounce < 5; bounce++) {
+#pragma omp parallel for
+    for (size_t i = 0; i < nv; i++)
+      reflected[i] = product(incident[i], albedo[i]);
+#pragma omp parallel for
+    for (size_t i = 0; i < nv; i++) {
+      if (vertices[i].kind == 55 || vertices[i].kind == 51)
+        continue;
+      Vec sum{};
+      for (int j = 0; j < samples; j++) {
+        auto [face, u, v] = taps[i * samples + j];
+        if (face == ~0u)
+          continue;
+        auto q = faces[face];
+        Vec lo = reflected[q.a] * (1 - u) + reflected[q.b] * u;
+        Vec hi = reflected[q.d] * (1 - u) + reflected[q.c] * u;
+        sum = sum + lo * (1 - v) + hi * v;
+      }
+      next[i] = sum * (1.f / samples);
+    }
+    // Only filter indirect light. Duplicated vertices keep corners, chair
+    // feet, and the edges of straight door jambs sharp.
+    for (int pass = 0; pass < 2; pass++) {
+      fill(smooth.begin(), smooth.end(), Vec{});
+      for (auto q : faces) {
+        Vec avg = (next[q.a] + next[q.b] + next[q.c] + next[q.d]) * .25f;
+        for (unsigned j : {q.a, q.b, q.c, q.d})
+          smooth[j] = smooth[j] + avg;
+      }
+      for (size_t i = 0; i < nv; i++)
+        if (weights[i])
+          next[i] = next[i] * .23f + smooth[i] * (.77f / weights[i]);
+    }
+    incident.swap(next);
+    for (size_t i = 0; i < nv; i++)
+      light[i] = light[i] + incident[i];
+  }
+  for (size_t i = 0; i < nv; i++) {
+    if (vertices[i].kind == 55) {
+      light[i] = {1, 1, 1};
+      continue;
+    }
+    if (vertices[i].kind == 51) {
+      light[i] = {.87f, .9f, .95f};
+      continue;
+    }
+    Vec c = light[i];
+    // Exposure with a gentle highlight shoulder, shared by Blender and WebGL.
+    float luma = .25f * c.x + .65f * c.y + .10f * c.z;
+    Vec balanced = c * .72f + Vec{1, 1, 1} * (luma * .28f);
+    // Keep distinct pools of fluorescent light, with warmer deep shadows.
+    float shade = 1.f / (1.f + 32.f * luma * luma);
+    float contrast = (1.f - .53f * shade) * 1.20f * luma / (luma + .15f);
+    const auto &v = vertices[i];
+    float proximity = contact[i] / samples;
+    float occlusion = 1.f - proximity * (v.kind == 53 ? .82f : .45f);
+    float exposure = 1.32f * contrast * occlusion / (1 + .53f * luma);
+    Vec exposed =
+        product(balanced, {1.f, 1.027f - .27f * shade, .91f - .52f * shade}) *
+            exposure +
+        Vec{.009f, .006f, .002f};
+    // Spilled light in the stepped ceiling frames softens bright edges.
+    if (v.kind == 54 || (v.kind == 58 && v.pos.z > 3.10f)) {
+      float halo = .06f * min(1.f, luma * 1.6f);
+      for (auto lamp : fixtures) {
+        Vec r = lamp.pos - v.pos;
+        if (abs(r.x) > 1.65f || abs(r.y) > 1.65f)
+          continue;
+        float dx = max(0.f, abs(r.x) - lamp.width * .5f);
+        float dy = max(0.f, abs(r.y) - lamp.height * .5f);
+        float d2 = dx * dx + dy * dy;
+        halo += .08f * expf(-4 * d2) + .14f * expf(-78 * d2);
+      }
+      exposed = exposed + Vec{1.f, 1.03f, 1.02f} * halo;
+    }
+    auto gamma = [](float c) { return powf(c, 1 / 2.2f); };
+    light[i] = {gamma(exposed.x), gamma(exposed.y), gamma(exposed.z)};
+  }
 }
 
 Vec lighting(Vertex v) {
@@ -297,9 +409,13 @@ int main() {
     sphere[i] = {r * cosf(t), r * sinf(t), z};
   }
   vector<Vec> light(nv);
+  if (maze) {
+    backlight(v, q, light);
+  } else {
 #pragma omp parallel for schedule(dynamic, 128)
-  for (unsigned i = 0; i < nv; i++)
-    light[i] = maze ? backlight(v[i]) : lighting(v[i]);
+    for (unsigned i = 0; i < nv; i++)
+      light[i] = lighting(v[i]);
+  }
   ofstream out("build/light.bin", ios::binary);
   out.write((char *)light.data(), nv * sizeof(Vec));
 }

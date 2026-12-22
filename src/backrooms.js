@@ -148,33 +148,46 @@ export const mazeShader = `
    float fres=pow(max(0.,1.-abs(dot(n,v))),3.);
    vec3 col=C;
    vec3 extra=vec3(0.);
-   float grain=.023;
+   float grain=.011;
    #if K==52
      vec2 st=vec2(local.x+local.y,local.z);
-     float paper=texture2D(pic,st/1.06).r;
-     col*=paper*(255./182.);
-     // Vertical stains at the joins and a darker tide line at floor level.
-     float m=texture2D(pic,st*vec2(.34,.074)).r;
-     col*=1.-(.13+.22*m)*exp(-9.*max(local.z-.10,0.));
-     col*=.962+.048*hash(vec2(floor(st.x/.53),0.))+.03*m;
+     vec2 uv=st/1.59;
+     float paper=texture2D(pic,uv).r;
+     // Keep the 53 cm seams aligned. Vary the fine fibres and the
+     // underlying wall colour on different, much larger length scales.
+     float fleck=texture2D(pic,uv*2.83+vec2(.31,.47)).r;
+     float wash=texture2D(pic,uv*vec2(.157,.29)).r;
+     float strip=hash(vec2(floor(st.x/.53),dot(n.xy,vec2(11.,33.))));
+     col*=1.+.87*(paper-.706)+.33*(fleck-.706)+.44*(wash-.706)+.010*(strip-.5);
+     // At arm's length the paper relief catches raking light. Blend
+     // away the fine directional response below a pixel of coverage.
+     float detail=1.-smoothstep(.00045,.0018,length(fwidth(uv)));
+     if(detail>0.){
+       float edge=texture2D(pic,uv+vec2(.00024,.00049)).r-paper;
+       col+=vec3(.77,.74,.53)*edge*detail;
+     }
+     col*=1.-.095*exp(-115.*local.z);
+     extra=L*fres*vec3(.039,.042,.032);
    #elif K==53
      vec2 st=local.xy;
-     float tuft=texture2D(pic,st/3.6).r;
-     float fine=texture2D(pic,mat2(.83,-.55,.55,.83)*st/1.136).r;
-     float worn=texture2D(pic,st/15.31).r;
-     col*=.40+.56*tuft+.25*fine+.10*worn;
-     extra=vec3(.11,.095,.07)*L*fres;
-     grain=.042;
+     float tuft=texture2D(pic,st/2.4).r;
+     float fine=texture2D(pic,mat2(.83,-.55,.55,.83)*st/.94).r;
+     float worn=texture2D(pic,st/13.37).r;
+     col*=1.+.58*(tuft-.706)+.28*(fine-.706)+.24*(worn-.706);
+     extra=vec3(.046,.044,.035)*L*fres;
    #elif K==54
      vec2 tiles=local.xy/1.2;
-     col*=(255./182.)*texture2D(pic,tiles).r;
-     col*=.966+.071*hash(floor(tiles*2.));
+     float mineral=texture2D(pic,tiles).r;
+     col*=1.+1.12*(mineral-.706);
+     col*=.988+.024*hash(floor(tiles*2.));
    #elif K==55
+     // Warm opal acrylic, subtly brighter above each fluorescent tube.
      vec2 uv=U-.5;
-     float edge=max(abs(uv.x),abs(uv.y));
-     float tubes=.5+.5*cos(uv.x*18.85);
-     float frame=smoothstep(.43,.50,edge);
-     col=vec3(1.,1.,.945)+(.042-.106*frame)*vec3(1.,1.,1.02)+.047*tubes;
+     float rim=smoothstep(.454,.50,max(abs(uv.x),abs(uv.y)));
+     float tubes=cos(uv.x*18.85);
+     float prism=cos(uv.x*810.)*cos(uv.y*1620.);
+     float nearField=1.-smoothstep(.001,.005,fwidth(uv.x)+fwidth(uv.y));
+     col=vec3(.948,.936,.801)+vec3(1.,1.,1.24)*(.009*tubes-.035*rim-.03*fres+.014*nearField*prism);
      grain=.008;
    #elif K==56
      vec2 st=abs(n.z)>.65?local.xy:vec2(local.x+local.y,local.z);
@@ -209,8 +222,8 @@ export const mazeShader = `
      // Roll off bright spots while keeping the diffusers white.
      rgb=mix(rgb,1.-.17*exp(-max(rgb-.83,0.)/.17),step(.83,rgb));
    #endif
-   float haze=1.-exp(-.009*max(0.,dist-4.));
-   rgb=mix(rgb,vec3(.53,.415,.205),haze);
+   float haze=1.-exp(-.004*max(0.,dist-5.));
+   rgb=mix(rgb,vec3(.67,.60,.34),haze);
    rgb+=grain*(hash(gl_FragCoord.xy)-.5);
    gl_FragColor=vec4(rgb,1.);
  }`;

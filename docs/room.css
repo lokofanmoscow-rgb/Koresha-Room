@@ -943,6 +943,5 @@ progress {
   color: var(--gold);
 }
 .backrooms .shade {
-  background: radial-gradient(ellipse at 50% 49%, transparent 36%, #29190423 74%, #180f0559 105%),
-    linear-gradient(#1b130860, transparent 17%, transparent 86%, #1b130833);
+  background: radial-gradient(ellipse at 50% 49%, transparent 42%, #3b290b0a 76%, #2d21081e 105%);
 }

@@ -23,7 +23,7 @@ const clamp = (v, l, h) => max(l, min(h, v));
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(60, 1, 0.025, 20);
 camera.up.set(0, 0, 1);
-const catView = 55;
+const catView = 56;
 let renderer,
   cat,
   catElapsed = 0,
@@ -637,11 +637,12 @@ function pose(i) {
       -0.077,
       clamp((360 / PI) * Math.atan(max(0.715, 0.76 / ratio)), 55, 134),
     ],
-    // Hidden crossing, the landing, a view back towards the tape, and the long hall.
+    // 51–55: hidden crossing, landing, tape, long hall and side passage.
     [seam.x, thin ? -23.21 : -23.84, 1.49, PI, -0.106, thin ? 89 : 63],
     [seam.x, seam.y - 0.43, 1.52, PI, -0.047, thin ? 89 : 65],
     [seam.x, seam.y - 2.65, 1.5, 0, -0.108, thin ? 88 : 63],
-    [seam.x - 12.9, seam.y - 5.3, 1.52, PI, -0.045, thin ? 90 : 66],
+    [seam.x - 13.2, seam.y - 10.4, 1.52, PI, 0, thin ? 90 : 63],
+    [seam.x - 11.04, seam.y - 26.94, 1.52, PI + 0.055, 0, thin ? 90 : 63],
   ];
   return poses[i];
 }
@@ -1659,10 +1660,13 @@ async function start() {
       geometryBytes("damir.bin?v=22"),
       geometryBytes("slava.bin?v=20"),
       geometryBytes("sergey.bin?v=23"),
-      geometryBytes("backrooms.bin?v=23"),
+      geometryBytes("backrooms.bin?v=29"),
       geometryBytes("cat.bin?v=26"),
       ...maps.map(async (name) => {
-        const t = await loader.loadAsync(art(name));
+        const path = art(name);
+        const t = await loader.loadAsync(
+          path.endsWith(".webp") ? path + "?v=29" : path,
+        );
         if (name === "wood.jpg" || name.endsWith(".webp"))
           t.wrapS = t.wrapT = T.RepeatWrapping;
         t.anisotropy = min(4, renderer.capabilities.getMaxAnisotropy());
@@ -1719,6 +1723,7 @@ async function start() {
     backrooms: [5, 52],
     "backrooms-return": [5, 53],
     "backrooms-hall": [5, 54],
+    "backrooms-side": [5, 55],
   };
   const requested = url.searchParams.get("view");
   const [index, initial] = Object.hasOwn(routes, requested)

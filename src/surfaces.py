@@ -5,7 +5,7 @@ import numpy as np
 from PIL import Image
 
 rng = np.random.default_rng(864)
-size = 1024
+size = 2048
 v, u = (np.indices((size, size), dtype="f") + 0.5) / size
 
 
@@ -24,37 +24,51 @@ def noise(nx, ny=None):
 
 def store(name, sample):
     data = np.uint8(np.clip(sample, 0, 255))
-    Image.fromarray(data).save(Path("docs/art") / (name + ".webp"), quality=88)
-
-
-# Pressed vinyl, a four-leaf chevron woven into vertical stripes.
-x = ((u + noise(24, 22) * 0.00044) * 6) % 1 - 0.5
-y = v * 8 + noise(55, 40) * 0.003
-spine = np.abs(x)
-arc = (y + spine * 1.03 + 0.055 * np.sin(spine * 6.28)) % 1
-ink = np.zeros_like(v)
-for t in (0.155, 0.353, 0.552, 0.75):
-    ink += np.clip((0.056 - abs(arc - t)) * 140, 0, 1) * np.clip(
-        (0.446 - spine - 0.34 * abs(arc - t)) * 55, 0, 1
+    Image.fromarray(data).save(
+        Path("docs/art") / (name + ".webp"), quality=86, method=5
     )
-ink = np.where(spine < 0.014, 0.53, ink)
-fibres = noise(980, 41) * 2.8 + noise(1024) * 6 + noise(128, 27) * 2
-shade = 182 + fibres + noise(4, 5) * 3 + noise(31) * 2.5
-shade -= (22 + noise(15, 35) * 3) * ink + 6 * np.cos(2 * np.pi * u * 96)
-shade -= 30 * np.exp(-np.mod(u, 0.5) * 395) + 7 * np.exp(-np.mod(0.5 - u, 0.5) * 70)
-store("flock", shade)
 
-# Needle-punch carpet with flattened paths, patches of water damage and pile.
-nap = noise(990, 930) * 19 + noise(378, 265) * 9 + noise(712, 333) * 13
-nap += noise(110, 119) * 6 + noise(58) * 4 + noise(11, 7) * 5
-spot = noise(6, 4) * 0.79 + noise(10) * 0.24 + noise(43) * 0.10 + noise(255) * 0.055
-nap -= 19 * np.clip((spot - 0.81) * 3, 0, 1) + 10 * np.exp(-abs(spot - 1.0) * 7)
-store("pile", 170 + nap)
 
-# Aged mineral-fibre sound baffles and the exposed T-bar flanges.
-seam = np.minimum(abs(u * 2 - np.rint(u * 2)), abs(v * 2 - np.rint(v * 2)))
-pits = np.maximum(0, noise(257, 362) + noise(530) * 0.42 - 0.89)
-panel = 184 + 6 * noise(17) + noise(842) * 10 - 47 * pits + noise(112) * 4
-panel -= 34 * np.exp(-abs(seam - 0.018) * 174) + 17 * np.exp(-seam * 22)
-panel = np.where(seam < 0.0135, 140 + 38 * np.exp(-abs(seam - 0.010) * 590), panel)
-store("baffle", panel)
+def relief(field):
+    """High frequency shading from a height field, without a border seam."""
+    return (
+        (np.roll(field, -1, 0) - np.roll(field, 1, 0)) * 0.6
+        + np.roll(field, 1, 1)
+        - np.roll(field, -1, 1)
+    )
+
+
+# Three 53 cm drops of lightly embossed paper. A fine roller stipple and
+# bundles of pulp fibres sit on a much softer vertically brushed ground.
+warp = u * 3 + noise(28, 16) * 0.00052 + noise(140, 180) * 0.0002
+join = warp - np.rint(warp)
+lap = 6 * np.exp(-abs(join - 0.0021) * 465) - 13 * np.exp(-abs(join) * 850)
+grain = (
+    noise(1880, 170) * 0.38
+    + noise(1311, 1739) * 0.65
+    + noise(433, 197) * 0.51
+    + noise(781, 380) * 0.44
+)
+cloud = noise(21, 33) * 1.55 + noise(107, 38) * 1.25 + noise(74, 91) * 1.7
+brush = noise(82, 6) * 1.1 + noise(253, 17) * 1.3 + noise(803, 31) * 1.35
+paper = 180 + lap + cloud + brush + grain * 2.8 + relief(grain) * 3.8
+store("flock", paper)
+
+# Low loop-pile carpet. Small clumps change direction where the nap has
+# been brushed down, without printing a repeating stain on the floor.
+pile = noise(1490, 1851) * 0.72 + noise(1262, 725) * 0.5 + noise(630, 448) * 0.27
+lay = noise(53, 47) * 0.9 + noise(253, 155) * 1.3 + noise(13, 16) * 0.9
+store("pile", 180 + lay + pile * 8 + relief(pile) * 6.8 + noise(2024) * 3)
+
+# Four 600 mm mineral-fibre tiles. Short fissures and fine perforations
+# break up a rolled mat. The painted T profiles are modelled in Blender.
+pulp = noise(330, 251) + noise(747, 559) * 0.63 + noise(1508) * 0.43
+pores = np.clip((pulp - 1.6) * 1.75, 0, 1)
+cracks = noise(61, 143) + noise(157, 326) * 0.44 + noise(802) * 0.23
+pores += np.clip((cracks - 1.74) * 3, 0, 1) * np.clip(pulp + 0.35, 0, 1)
+mineral = 182 + noise(27) * 1.7 + 4.1 * noise(1824) + noise(142) * 1.8
+mineral += relief(pulp) * 2.7 + relief(pores) * 7 - pores * 29
+gap = np.minimum(abs(u * 2 - np.rint(u * 2)), abs(v * 2 - np.rint(v * 2))) * 600
+reveal = 29 * np.exp(-abs(gap - 9.5) * 0.81) + 10 * np.exp(-abs(gap - 11) * 0.14)
+enamel = 173 + 6 * np.exp(-abs(gap - 6.6) * 1.4) + noise(1134) * 1.1
+store("baffle", np.where(gap < 8, enamel, mineral - reveal))
