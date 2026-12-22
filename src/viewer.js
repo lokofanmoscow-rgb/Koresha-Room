@@ -5,6 +5,7 @@ import {
 } from "./terminal.js";
 import { mazeSound, moveInMaze, mazeShader, seam } from "./backrooms.js";
 import * as T from "three";
+import { createCat } from "./cat.js";
 import { gunzipSync } from "fflate";
 import { trackMessage, vinyl } from "./vinyl.js";
 import { openBook, prepareBook } from "./book.js";
@@ -20,7 +21,10 @@ const clamp = (v, l, h) => max(l, min(h, v));
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(60, 1, 0.025, 20);
 camera.up.set(0, 0, 1);
+const catView = 55;
 let renderer,
+  cat,
+  catElapsed = 0,
   room,
   anim,
   near = false,
@@ -471,6 +475,7 @@ function setPose(a) {
 const tableY = () => -5.9 * active - 0.07;
 function pose(i) {
   const ratio = innerWidth / innerHeight;
+  if (i === catView) return cat.followPose(ratio);
   const thin = ratio < 0.86;
   const fit = (h, w) =>
     clamp((360 / PI) * Math.atan(max(h, w / ratio)), 30, 115);
@@ -478,8 +483,8 @@ function pose(i) {
   // selected shelf, return door and main room after the return trip.
   const poses = [
     thin
-      ? [0.06, -2.61, 1.35, -0.015, -0.029, clamp(39.4 / ratio, 70, 94)]
-      : [0.51, -2.46, 1.4, -0.215, -0.035, clamp(99 / ratio, 59, 81)],
+      ? [0.48, -2.61, 1.35, -0.046, -0.132, clamp(42.4 / ratio, 70, 98)]
+      : [0.51, -2.46, 1.4, -0.19, -0.128, clamp(99 / ratio, 59, 81)],
     thin
       ? [0.005, -1.64, 1.53, 0.014, -0.74, clamp(40 / ratio, 67, 92)]
       : [0.09, -1.52, 1.32, -0.13, -0.565, 57],
@@ -649,6 +654,7 @@ function go(i, instant = false) {
   };
 }
 function showRooms(indices) {
+  cat.mesh.visible = indices.includes(0);
   rooms.forEach((mesh, i) => (mesh.visible = indices.includes(i)));
   doors.forEach(
     ({ pivot }, i) =>
@@ -696,7 +702,7 @@ function nearCabinet() {
 function positionPortal() {
   nearby = null;
   portal.hidden = true;
-  if (crossing || seated || anim) return;
+  if (crossing || seated || anim || view === catView) return;
   let handle, caption;
   if (active === 4 && inReach(screenCenter)) {
     nearby = monitor;
@@ -1045,7 +1051,7 @@ function draw() {
     positionVinyl(active === 4 ? noizeDisc : anthemDisc);
     return;
   }
-  if (active || crossing || !portal.hidden) {
+  if (active || crossing || view === catView || !portal.hidden) {
     read.hidden = pin.hidden = $("#vinyl").hidden = true;
     near = false;
     return;
@@ -1158,9 +1164,23 @@ function computerFrame(t) {
     canvas.setAttribute("aria-label", description);
 }
 function frame(t) {
-  const dt = clamp((t - lastTime) / 1000, 0, 0.05);
+  const elapsed = clamp((t - lastTime) / 1000, 0, 0.1);
+  const dt = min(elapsed, 0.05);
   lastTime = t;
   if (!modal.open && !reader.open) {
+    if (active === 0 && !crossing) {
+      // Cap idle redraws to 30 fps, and leave the room GPU-idle off camera.
+      catElapsed += elapsed;
+      if (catElapsed >= 1 / 30 - 0.001 || anim || dirty) {
+        const tracking = view === catView;
+        if (cat.update(catElapsed, camera, tracking)) dirty = true;
+        catElapsed = 0;
+        if (tracking) {
+          if (anim) anim.dest = pose(catView);
+          else setPose(pose(catView));
+        }
+      }
+    }
     if (cabinet.tween) updateCabinet(t);
     if (seated) computerFrame(t);
     else if (crossing) traverse(t);
@@ -1168,6 +1188,14 @@ function frame(t) {
       const { from, dest, duration } = anim;
       const f = clamp((t - anim.t) / duration, 0, 1);
       const next = interpolate(from, dest, f);
+      if (active === 0 && min(from[2], dest[2]) < 0.8) {
+        const clearance = clamp(
+          (1.26 - hypot(next[0], next[1] + 0.48)) / 0.41,
+          0,
+          1,
+        );
+        next[2] = max(next[2], 0.48 + 0.63 * clearance);
+      }
       if (active === 1) {
         // Keep the camera above the tabletop on the way to and from the lowest shelf.
         const clearance = clamp(
@@ -1299,6 +1327,7 @@ function pick(a, b) {
     true,
   )[0];
   if (!hit) return;
+  if (hit.object === cat.mesh) return go(view === catView ? 0 : catView);
   const k = hit.object.material[hit.face.materialIndex].defines.K;
   if (k === 11) return; // Window scenery stays behind the glass in every room.
   if (k === 22 || k === 23)
@@ -1475,6 +1504,7 @@ window.addEventListener("keydown", (e) => {
     e.metaKey
   )
     return;
+  if (e.code === "Escape" && view === catView) return go(0);
   if (e.code === "KeyE" && !e.repeat) {
     if (!portal.hidden) return useDoor(nearby);
     if (!$("#vinyl").hidden) return vinyl.toggle();
@@ -1606,7 +1636,7 @@ async function start() {
   renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false });
   const loader = new T.TextureLoader();
   const done = () => $("#wait progress").value++;
-  const [, data, extra, third, fourth, fifth, maze, ...textures] =
+  const [, data, extra, third, fourth, fifth, maze, kitten, ...textures] =
     await Promise.all([
       prepareBook(art).then(done),
       geometryBytes("room.bin?v=13"),
@@ -1615,6 +1645,7 @@ async function start() {
       geometryBytes("slava.bin?v=20"),
       geometryBytes("sergey.bin?v=23"),
       geometryBytes("backrooms.bin?v=23"),
+      geometryBytes("cat.bin?v=26"),
       ...maps.map(async (name) => {
         const t = await loader.loadAsync(art(name));
         if (name === "wood.jpg" || name.endsWith(".webp"))
@@ -1631,7 +1662,10 @@ async function start() {
     rooms.push(decode(gunzipSync(bytes), local, index));
   });
   room = rooms[0];
+  cat = createCat(gunzipSync(kitten));
+  scene.add(cat.mesh);
   const routes = {
+    cat: [0, catView],
     referee: [0, 5],
     book: [0, 6],
     vinyl: [0, 7],
@@ -1682,6 +1716,8 @@ async function start() {
   switchRoom(index);
   view = initial;
   resize();
+  camera.position.set(x, y, z);
+  if (initial === catView) cat.update(0, camera, true);
   window.addEventListener("resize", resize);
   draw();
   $("#wait").remove();

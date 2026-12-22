@@ -1,0 +1,367 @@
+import * as T from "three";
+
+const { sin, cos, atan2, hypot, min, max, PI } = Math;
+const { clamp, smoothstep } = T.MathUtils;
+
+// cat.py exports planar, delta-coded attributes in the Blender bind pose.
+function unpack(bytes) {
+  let offset = 0;
+  function read(Type, count) {
+    const end = offset + count * Type.BYTES_PER_ELEMENT;
+    const values = new Type(bytes.slice(offset, end).buffer);
+    offset = end;
+    return values;
+  }
+  const header = JSON.parse(
+    new TextDecoder().decode(read(Uint8Array, read(Uint32Array, 1)[0])),
+  );
+  const { vertices, faces, bones, samples } = header;
+  const walk = read(Float32Array, bones * samples * 16);
+  function decode(Type, n, size, scale, Out = Float32Array) {
+    const result = new Out(n * size);
+    for (let c = 0; c < size; c++) {
+      const row = read(Type, n);
+      for (let i = 0; i < n; i++) {
+        if (i) row[i] += row[i - 1];
+        result[size * i + c] = row[i] / scale;
+      }
+    }
+    return result;
+  }
+  const geometry = new T.BufferGeometry();
+  function attribute(Type, size, scale) {
+    return new T.BufferAttribute(decode(Type, vertices, size, scale), size);
+  }
+  geometry.setAttribute("position", attribute(Int16Array, 3, 640));
+  geometry.setAttribute("normal", attribute(Int8Array, 3, 127));
+  geometry.setAttribute("tint", attribute(Uint8Array, 3, 255));
+  geometry.setAttribute("binding", attribute(Uint8Array, 3, 1));
+  geometry.setAttribute("weight", attribute(Uint8Array, 1, 255));
+  geometry.setAttribute("shut", attribute(Int16Array, 3, 1200));
+  geometry.setIndex(
+    new T.BufferAttribute(
+      decode(
+        Int32Array,
+        faces,
+        3,
+        1,
+        vertices < 65536 ? Uint16Array : Uint32Array,
+      ),
+      1,
+    ),
+  );
+  geometry.boundingSphere = new T.Sphere(new T.Vector3(0, 0, 23), 53);
+  return { geometry, header, walk };
+}
+
+const vertexShader = `
+  uniform mat4 pose[BONES];
+  uniform vec2 blink;
+  attribute vec3 tint, binding, shut;
+  attribute float weight;
+  varying vec3 color, P, N, rest;
+  varying float kind;
+  void main() {
+    mat4 skin = (1.-weight)*pose[int(binding.y)] + weight*pose[int(binding.z)];
+    vec4 p = skin * vec4(position + (position.x>0.?blink.y:blink.x) * shut, 1.);
+    P = (modelMatrix * p).xyz;
+    N = mat3(modelMatrix) * mat3(skin) * normal;
+    rest = position;
+    color = tint;
+    kind = binding.x;
+    gl_Position = projectionMatrix * modelViewMatrix * p;
+  }
+`;
+
+// The baked room uses display-encoded colours. Match its warm ceiling light,
+// soft light from the window and darker bounce near the carpet.
+const fragmentShader = `
+  varying vec3 color, P, N, rest;
+  varying float kind;
+  float grain(vec3 p) {
+    p=fract(p*vec3(.1031,.103,.0973));
+    p+=dot(p,p.yzx+33.33);
+    return fract((p.x+p.y)*p.z)-.5;
+  }
+  void main() {
+    vec3 n=normalize(N);
+    if (!gl_FrontFacing) n=-n;
+    vec3 v=normalize(cameraPosition-P);
+    vec3 l=normalize(vec3(-.72,-.29,.89));
+    float front=clamp(dot(n,v),0.,1.);
+    float edge=pow(1.-front,3.);
+    float sun=dot(n,l);
+    float diffuse=.825+.16*sun+.093*n.z+.086*front;
+    diffuse*=1.-.092*smoothstep(1.05,2.,P.x)+.055*smoothstep(.72,2.,-P.x);
+    float ambient=.73+.27*smoothstep(-.01,.102,P.z);
+    vec3 col=color*vec3(1.,.959,.924)*diffuse*ambient;
+    vec3 refl=reflect(-v,n);
+    if(kind<.5 || abs(kind-4.)<.5) {
+      // Soft pile with a fine, object-anchored weave on the bib.
+      float nap=grain(floor(rest*vec3(11.,11.,7.)));
+      float tufts=grain(floor(rest*vec3(3.2,3.2,1.3)));
+      float fuzz=.065*nap+.041*tufts;
+      if(kind>3.5) fuzz=.044*nap+.013*sin(30.*rest.x)*sin(30.*rest.z);
+      col*=(1.+fuzz*(1.-smoothstep(.85,1.9,distance(P,cameraPosition))));
+      col+=vec3(1.,.81,.59)*(.035+.23*edge)*max(.0,sun+.17);
+      col*=1.-edge*.23;
+      if(kind>3.5) col*=1.-.19*smoothstep(16.,21.,rest.z);
+      if(kind<.5) {
+        float under=(1.-smoothstep(-21.,-9.,rest.y))*(1.-smoothstep(17.,23.,rest.z));
+        col*=1.-.20*under;
+      }
+    } else if (abs(kind-2.)<.5) {
+      float sheen=pow(max(0.,dot(refl,normalize(vec3(-.55,-.33,.79)))),15.);
+      col=color*(.94+.08*sun)+vec3(.8,.79,1.)*(.25*sheen+.09*edge);
+    } else if (abs(kind-3.)<.5) {
+      col=color;
+    } else if(kind>4.5) {
+      col+=.24*pow(max(0.,dot(refl,l)),18.);
+    }
+    gl_FragColor=vec4(col,1.);
+  }
+`;
+
+function contactShadow(paws) {
+  const mat = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: { paws: { value: paws } },
+    vertexShader: `
+      varying vec2 local;
+      varying vec3 world;
+      void main(){
+        local=position.xy;
+        vec4 p=modelMatrix*vec4(position,1.);
+        p.z=position.z*.016+.001;
+        world=p.xyz;
+        gl_Position=projectionMatrix*viewMatrix*p;
+      }`,
+    fragmentShader: `
+      varying vec2 local;
+      varying vec3 world;
+      uniform vec3 paws[4];
+      float blot(vec2 xy,vec2 size){vec2 q=xy/size;return exp(-dot(q,q));}
+      void main(){
+        bool rug=abs(world.x)<1.93 && abs(world.y-.075)<1.68;
+        if(rug!=(world.z>.01)) discard;
+        float a=.44*blot(local,vec2(12.,22.))+.26*blot(local+vec2(0.,17.),vec2(17.,16.));
+        for(int i=0;i<4;i++){
+          vec2 offset=local-paws[i].xy+vec2(0.,1.5);
+          float press=1.-smoothstep(4.,8.,paws[i].z);
+          a+=.29*blot(offset,vec2(6.7,8.))+.62*press*blot(offset,vec2(4.,5.3));
+        }
+        gl_FragColor=vec4(.054,.022,.018,min(.88,a));
+      }`,
+  });
+  // Two receivers in one draw. Clip at the carpet boundary so the
+  // shadow doesn't rise onto the toes when the cat steps onto the wood.
+  const surfaces = new T.BufferGeometry();
+  surfaces.setAttribute(
+    "position",
+    new T.Float32BufferAttribute(
+      [0, 1].flatMap((h) => [-49, -58, h, 49, -58, h, 49, 58, h, -49, 58, h]),
+      3,
+    ),
+  );
+  surfaces.setIndex([0, 1, 2, 2, 3, 0, 4, 5, 6, 6, 7, 4]);
+  const shadow = new T.Mesh(surfaces, mat);
+  shadow.raycast = () => {};
+  return shadow;
+}
+
+const rugHeight = (x, y) =>
+  0.016 *
+  smoothstep(
+    min(1.93 - Math.abs(x), 1.68 - Math.abs(y - 0.075)),
+    -0.045,
+    0.045,
+  );
+
+export function createCat(bytes) {
+  const { geometry, header, walk } = unpack(bytes);
+  // Use Blender's waypoints with arc-length sampling, so a change of
+  // direction doesn't affect the stride.
+  const path = new T.CatmullRomCurve3(
+    header.route.map(([x, y]) => new T.Vector3(x, y, 0)),
+    true,
+  );
+  path.arcLengthDivisions = 600;
+  const length = path.getLength();
+  const pose = Array.from({ length: header.bones }, () => new T.Matrix4());
+  const paws = header.paws.map(() => new T.Vector3());
+  const blink = { value: new T.Vector2() };
+  const mat = new T.ShaderMaterial({
+    side: T.DoubleSide,
+    defines: { BONES: pose.length },
+    uniforms: { pose: { value: pose }, blink },
+    vertexShader,
+    fragmentShader,
+  });
+  const mesh = new T.Mesh(geometry, mat);
+  mesh.name = "Рыжик";
+  mesh.scale.setScalar(0.01);
+  mesh.add(contactShadow(paws));
+
+  let distance = 0,
+    clock = 0,
+    gaze = 0,
+    lift = 0,
+    watching = 0,
+    nextBlink = 3.35,
+    pause = 1.52;
+  const forward = new T.Vector3(),
+    ahead = new T.Vector3(),
+    target = new T.Vector3();
+  const angles = new T.Euler(0, 0, 0, "ZYX");
+  const pivot = new T.Vector3(),
+    rotation = new T.Matrix4(),
+    translation = new T.Matrix4();
+  const cameraPoint = new T.Vector3();
+  const bounds = new T.Sphere(new T.Vector3(), 0.52);
+  const frustum = new T.Frustum(),
+    vp = new T.Matrix4();
+  let visible = false;
+
+  function rotateAround(point, x, y, z) {
+    rotation.makeRotationFromEuler(angles.set(x, y, z));
+    rotation.setPosition(point);
+    return rotation.multiply(
+      translation.makeTranslation(-point.x, -point.y, -point.z),
+    );
+  }
+  function followPose(aspect) {
+    // Run the camera on the same clear path. Look at the shoulders, so the
+    // head bob in the animation doesn't shake the camera.
+    path.getPointAt(((distance + 1.02) % length) / length, cameraPoint);
+    const dx = target.x - cameraPoint.x,
+      dy = target.y - cameraPoint.y;
+    const fov = clamp(
+      (360 / PI) * Math.atan(max(0.412, 0.335 / aspect)),
+      44,
+      102,
+    );
+    return [
+      cameraPoint.x,
+      cameraPoint.y,
+      0.48,
+      atan2(dx, dy),
+      atan2(-0.234, hypot(dx, dy)),
+      fov,
+    ];
+  }
+
+  function update(dt, camera, tracking) {
+    clock += dt;
+    pause -= dt;
+    if (pause < -1.85) pause = 6.5 + 2.25 * sin(clock * 0.47);
+    const pace = smoothstep(Math.abs(pause + 0.92), 0.56, 1.28);
+    const speed = pace * (0.309 + 0.045 * sin(clock * 1.35));
+    distance = (distance + speed * dt) % length;
+    const pos = mesh.position;
+    path.getPointAt(distance / length, pos);
+    path.getTangentAt(distance / length, forward);
+    pos.z = rugHeight(pos.x, pos.y);
+    const angle = atan2(forward.x, -forward.y);
+    mesh.rotation.z = angle;
+    target.copy(pos).addScaledVector(forward, 0.119);
+    bounds.center.copy(pos).z += 0.23;
+    const wasVisible = visible;
+    visible =
+      tracking ||
+      !camera ||
+      frustum
+        .setFromProjectionMatrix(
+          vp.multiplyMatrices(
+            camera.projectionMatrix,
+            camera.matrixWorldInverse,
+          ),
+        )
+        .intersectsSphere(bounds);
+
+    // Sample the armature only while it can be seen. Rest when the cat
+    // slows down, with the head still tipped up towards the observer.
+    const phase = (((distance * 100) / header.stride) % 1) * header.samples;
+    const a = Math.floor(phase),
+      b = (a + 1) % header.samples;
+    const step = pose.length * 16,
+      frac = phase - a;
+    if (clock > nextBlink + 0.125)
+      nextBlink = clock + 3.46 + 0.76 * sin(clock * 2.52);
+    watching = tracking ? watching + dt : 0;
+    const shut = 1 - smoothstep(Math.abs(clock - nextBlink), 0.012, 0.118);
+    const wink = 1 - smoothstep(Math.abs(watching - 1.55), 0.124, 0.258);
+    blink.value.set(shut, max(shut, wink));
+    if (!visible) return wasVisible;
+    for (let i = 0; i < pose.length; i++) {
+      const e = pose[i].elements;
+      for (let j = 0; j < 16; j++) {
+        const k = i * 16 + j;
+        const value =
+          walk[a * step + k] * (1 - frac) + walk[b * step + k] * frac;
+        e[j] = pace * value + (1 - pace) * (j % 5 === 0 ? 1 : 0);
+      }
+    }
+
+    // Follow the viewer with a small head turn. Ease in and out at the
+    // edge of the cat's field of vision rather than snapping at +/- pi.
+    path.getPointAt(((distance + 0.41) % length) / length, ahead);
+    const cam = camera?.position;
+    const dx = cam ? cam.x - target.x : -0.7,
+      dy = cam ? cam.y - target.y : -2.95;
+    const d = hypot(dx, dy);
+    const facing = (dx * forward.x + dy * forward.y) / max(0.001, d);
+    const look = smoothstep(facing, -0.2, 0.72) * (1 - smoothstep(d, 3.8, 5.6));
+    const yaw = atan2(dx, -dy) - angle;
+    const bend = atan2(ahead.x - pos.x, pos.y - ahead.y) - angle;
+    const damp = dt ? 1 - Math.exp(-dt * 5) : 1;
+    gaze +=
+      (look * clamp(sin(yaw) * 0.76, -0.54, 0.54) +
+        sin(bend) * 0.45 +
+        0.06 * sin(clock * 2.07) -
+        gaze) *
+      damp;
+    lift +=
+      ((tracking
+        ? 0.034
+        : 0.063 +
+          look * clamp(atan2((cam?.z ?? 1.4) - 0.33, d) * 0.78, 0, 0.49)) -
+        lift) *
+      damp;
+    pivot.fromArray(header.head).applyMatrix4(pose[1]);
+    const tilt =
+      0.047 * sin(clock * 1.91) + 0.13 * (1 - pace) * cos(clock * 2.75);
+    rotateAround(
+      pivot,
+      -0.22 * (1 - pace) - lift + 0.025 * sin(clock * 2.44),
+      tilt,
+      gaze,
+    );
+    pose[1].premultiply(rotation);
+    for (const i of header.ears) pose[i].premultiply(rotation);
+    header.ears.forEach((i, j) => {
+      const side = j ? 1 : -1;
+      const twitch = Math.pow(0.5 + 0.5 * cos(clock * 2.73 + j * 1.5), 36);
+      pivot.set(10 * side, -21.2, 43.2).applyMatrix4(pose[i]);
+      pose[i].premultiply(rotateAround(pivot, 0, side * twitch * 0.11, 0));
+    });
+    pivot.set(0, 17, 17);
+    for (let i = header.tail; i < pose.length; i++) {
+      const t = (i - header.tail) / (pose.length - header.tail);
+      pose[i].premultiply(
+        rotateAround(pivot, 0, 0, t * 0.32 * sin(clock * 2.44 - 0.86 * t)),
+      );
+    }
+    header.paws.forEach(([i, x, y, z], j) => {
+      const foot = paws[j].set(x, y, z).applyMatrix4(pose[i]);
+      const h = rugHeight(
+        pos.x + 0.01 * (cos(angle) * foot.x - sin(angle) * foot.y),
+        pos.y + 0.01 * (sin(angle) * foot.x + cos(angle) * foot.y),
+      );
+      pose[i].elements[14] += 100 * (h - pos.z);
+    });
+    return true;
+  }
+  update(0, null, false);
+  return { mesh, update, followPose };
+}

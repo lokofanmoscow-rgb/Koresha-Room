@@ -9,6 +9,7 @@ build.mkdir(exist_ok=True)
 assets = {}
 for path in [
     docs / "room.bin",
+    docs / "cat.bin",
     docs / "valera.bin",
     docs / "damir.bin",
     docs / "slava.bin",
@@ -30,6 +31,7 @@ for expression in [
     '"art/loko.jpg?v=21"',
     '"art/" + name',
     '"room.bin?v=13"',
+    '"cat.bin?v=26"',
     '"valera.bin?v=13"',
     '"damir.bin?v=22"',
     '"slava.bin?v=20"',
@@ -63,7 +65,7 @@ code = (
     + js
 )
 html = html.replace(
-    '<script defer src="room.js?v=25"></script>', "<script>" + code + "</script>"
+    '<script defer src="room.js?v=26"></script>', "<script>" + code + "</script>"
 )
 (build / "Koresha-Room.html").write_text(
     html + "<!--" + (docs / "credits.txt").read_text() + "-->"
