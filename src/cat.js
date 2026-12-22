@@ -178,16 +178,52 @@ const rugHeight = (x, y) =>
     0.045,
   );
 
-export function createCat(bytes) {
+// The bowl sits below Valera. Stop one head-and-neck length short of
+// the rim, then ease the shoulders and head towards its centre.
+export const bowl = new T.Vector3(-2.165, 2.36, 0.1);
+const stop = new T.Vector3(-2.365, 2.09, 0);
+const biteCount = 8,
+  bitesPerVisit = 4;
+const bitePeriod = 1.06,
+  mealDuration = bitePeriod * bitesPerVisit + 1.78;
+
+function feedingRoute(route) {
+  const waypoints = route.map(([x, y]) => new T.Vector3(x, y, 0));
+  waypoints.splice(
+    7,
+    0,
+    new T.Vector3(-2.19, 1.11, 0),
+    new T.Vector3(-2.49, 1.71, 0),
+    stop,
+    new T.Vector3(-2.086, 1.75, 0),
+    new T.Vector3(-1.62, 1.34, 0),
+  );
+  const path = new T.CatmullRomCurve3(waypoints, true);
+  const samples = 64;
+  path.arcLengthDivisions = waypoints.length * samples;
+  const lengths = path.getLengths();
+  return {
+    path,
+    length: path.getLength(),
+    stopAt: lengths[waypoints.indexOf(stop) * samples],
+  };
+}
+
+export function createCat(bytes, startNearBowl = false) {
   const { geometry, header, walk } = unpack(bytes);
   // Use Blender's waypoints with arc-length sampling, so a change of
   // direction doesn't affect the stride.
-  const path = new T.CatmullRomCurve3(
-    header.route.map(([x, y]) => new T.Vector3(x, y, 0)),
-    true,
-  );
-  path.arcLengthDivisions = 600;
-  const length = path.getLength();
+  const { path, length, stopAt } = feedingRoute(header.route);
+  const food = { value: 1 };
+  let meal = -1,
+    remaining = biteCount,
+    taken = 0,
+    refillTime = -1;
+  function refill() {
+    if (food.value > 0 || refillTime >= 0) return;
+    remaining = biteCount;
+    refillTime = 0;
+  }
   const pose = Array.from({ length: header.bones }, () => new T.Matrix4());
   const paws = header.paws.map(() => new T.Vector3());
   const blink = { value: new T.Vector2() };
@@ -199,17 +235,17 @@ export function createCat(bytes) {
     fragmentShader,
   });
   const mesh = new T.Mesh(geometry, mat);
-  mesh.name = "Рыжик";
+  mesh.name = "Мявс";
   mesh.scale.setScalar(0.01);
   mesh.add(contactShadow(paws));
 
-  let distance = 0,
+  let distance = startNearBowl ? stopAt - 1.72 : 0,
     clock = 0,
     gaze = 0,
     lift = 0,
     watching = 0,
     nextBlink = 3.35,
-    pause = 1.52;
+    pause = startNearBowl ? 8 : 1.52;
   const forward = new T.Vector3(),
     ahead = new T.Vector3(),
     target = new T.Vector3();
@@ -221,7 +257,8 @@ export function createCat(bytes) {
   const bounds = new T.Sphere(new T.Vector3(), 0.52);
   const frustum = new T.Frustum(),
     vp = new T.Matrix4();
-  let visible = false;
+  let visible = false,
+    lowered = 0;
 
   function rotateAround(point, x, y, z) {
     rotation.makeRotationFromEuler(angles.set(x, y, z));
@@ -234,6 +271,18 @@ export function createCat(bytes) {
     // Run the camera on the same clear path. Look at the shoulders, so the
     // head bob in the animation doesn't shake the camera.
     path.getPointAt(((distance + 1.02) % length) / length, cameraPoint);
+    // Ease to the open side of the sofa rather than circling the head
+    // through the armrest at the tight turn in the corner.
+    const delta = distance - stopAt;
+    const watch = 1 - smoothstep(Math.abs(delta), 0.91, 2.38);
+    const lead =
+      0.84 * smoothstep(delta, 0, 0.94) + 0.41 * smoothstep(-delta, 0.35, 1.16);
+    cameraPoint.x += (-1.79 + lead - cameraPoint.x) * watch;
+    cameraPoint.y += (1.31 - lead * 0.29 - cameraPoint.y) * watch;
+    // Maintain framing as the approaching and departing paths converge.
+    const gap = cameraPoint.distanceTo(target);
+    if (gap < 0.79) cameraPoint.lerp(target, 1 - 0.79 / max(0.001, gap));
+    cameraPoint.y = min(cameraPoint.y, 1.66);
     const dx = target.x - cameraPoint.x,
       dy = target.y - cameraPoint.y;
     const fov = clamp(
@@ -246,25 +295,69 @@ export function createCat(bytes) {
       cameraPoint.y,
       0.48,
       atan2(dx, dy),
-      atan2(-0.234, hypot(dx, dy)),
+      atan2(-0.234 - 0.045 * lowered, hypot(dx, dy)),
       fov,
     ];
   }
 
   function update(dt, camera, tracking) {
     clock += dt;
-    pause -= dt;
-    if (pause < -1.85) pause = 6.5 + 2.25 * sin(clock * 0.47);
-    const pace = smoothstep(Math.abs(pause + 0.92), 0.56, 1.28);
-    const speed = pace * (0.309 + 0.045 * sin(clock * 1.35));
-    distance = (distance + speed * dt) % length;
+    const previousFood = food.value;
+    if (refillTime >= 0) {
+      refillTime += dt;
+      food.value = smoothstep(refillTime, 0, 0.68);
+      if (food.value === 1) refillTime = -1;
+    }
+    let pace = 0,
+      crouch = 0,
+      dip = 0,
+      turn = 0;
+    if (meal < 0) {
+      pause -= dt;
+      if (pause < -1.85) pause = 6.5 + 2.25 * sin(clock * 0.47);
+      pace = smoothstep(Math.abs(pause + 0.92), 0.56, 1.28);
+      const gap = stopAt - distance;
+      if (remaining && refillTime < 0 && gap > 0)
+        pace *= Math.sqrt(min(1, gap / 0.16));
+      const step = pace * (0.373 + 0.048 * sin(clock * 1.35)) * dt;
+      if (remaining && refillTime < 0 && gap > 0 && gap <= step) {
+        distance = stopAt;
+        meal = 0;
+        taken = 0;
+        pace = 0;
+      } else distance = (distance + step) % length;
+    }
+    if (meal >= 0) {
+      meal += dt;
+      const edge = min(meal, mealDuration - meal);
+      turn = smoothstep(edge, 0, 0.7);
+      crouch = smoothstep(edge, 0.23, 1.03);
+      const cycle = (meal - 0.89) / bitePeriod;
+      dip = crouch * (0.5 - 0.5 * cos(2 * PI * cycle));
+      const eaten = clamp(Math.floor(cycle + 0.43), 0, bitesPerVisit);
+      if (eaten > taken) {
+        remaining -= eaten - taken;
+        taken = eaten;
+        food.value = remaining / biteCount;
+      }
+      if (meal >= mealDuration) {
+        meal = -1;
+        pause = -1.35;
+      }
+    }
     const pos = mesh.position;
     path.getPointAt(distance / length, pos);
     path.getTangentAt(distance / length, forward);
     pos.z = rugHeight(pos.x, pos.y);
-    const angle = atan2(forward.x, -forward.y);
+    let angle = atan2(forward.x, -forward.y);
+    if (turn) {
+      const offset = atan2(bowl.x - stop.x, stop.y - bowl.y) - angle;
+      angle += turn * atan2(sin(offset), cos(offset));
+      forward.set(sin(angle), -cos(angle), 0);
+    }
     mesh.rotation.z = angle;
-    target.copy(pos).addScaledVector(forward, 0.119);
+    lowered = crouch;
+    target.copy(pos).addScaledVector(forward, 0.119 + 0.093 * crouch);
     bounds.center.copy(pos).z += 0.23;
     const wasVisible = visible;
     visible =
@@ -291,8 +384,8 @@ export function createCat(bytes) {
     watching = tracking ? watching + dt : 0;
     const shut = 1 - smoothstep(Math.abs(clock - nextBlink), 0.012, 0.118);
     const wink = 1 - smoothstep(Math.abs(watching - 1.55), 0.124, 0.258);
-    blink.value.set(shut, max(shut, wink));
-    if (!visible) return wasVisible;
+    blink.value.set(max(shut, dip * 0.85), max(shut, wink, dip * 0.85));
+    if (!visible) return wasVisible || previousFood !== food.value;
     for (let i = 0; i < pose.length; i++) {
       const e = pose[i].elements;
       for (let j = 0; j < 16; j++) {
@@ -333,10 +426,18 @@ export function createCat(bytes) {
       0.047 * sin(clock * 1.91) + 0.13 * (1 - pace) * cos(clock * 2.75);
     rotateAround(
       pivot,
-      -0.22 * (1 - pace) - lift + 0.025 * sin(clock * 2.44),
-      tilt,
-      gaze,
+      (1 - crouch) * (-0.22 * (1 - pace) - lift + 0.025 * sin(clock * 2.44)) +
+        crouch * 0.79 +
+        dip * 0.16,
+      tilt * (1 - crouch),
+      gaze * (1 - crouch) + 0.065 * crouch * sin(clock * 4.6),
     );
+    if (crouch > 0) {
+      // Pitch the spine from the hips, flex the forelegs and leave all
+      // four paws planted. The bib follows the breastbone.
+      rotation.elements[13] -= 10.6 * crouch + 1.5 * dip;
+      rotation.elements[14] -= 9.4 * crouch + 3.45 * dip;
+    }
     pose[1].premultiply(rotation);
     for (const i of header.ears) pose[i].premultiply(rotation);
     header.ears.forEach((i, j) => {
@@ -345,6 +446,18 @@ export function createCat(bytes) {
       pivot.set(10 * side, -21.2, 43.2).applyMatrix4(pose[i]);
       pose[i].premultiply(rotateAround(pivot, 0, side * twitch * 0.11, 0));
     });
+    if (crouch > 0) {
+      const bend = 0.216 * crouch + 0.041 * dip;
+      pose[0].premultiply(rotateAround(pivot.set(0, 13, 18), bend, 0, 0));
+      for (const [paw, , py] of header.paws) {
+        if (py > 0) continue;
+        const folding = 1 - 2 * bend;
+        translation.makeScale(1, 1, folding);
+        translation.elements[14] = 3.8 * (1 - folding);
+        pose[paw - 1].premultiply(translation);
+        pose[paw - 2].premultiply(translation);
+      }
+    }
     pivot.set(0, 17, 17);
     for (let i = header.tail; i < pose.length; i++) {
       const t = (i - header.tail) / (pose.length - header.tail);
@@ -363,5 +476,5 @@ export function createCat(bytes) {
     return true;
   }
   update(0, null, false);
-  return { mesh, update, followPose };
+  return { mesh, update, followPose, food, refill };
 }

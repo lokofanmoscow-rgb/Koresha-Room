@@ -233,6 +233,14 @@ Vec lighting(Vertex v) {
   int k = v.kind;
   if (k == 51)
     return {.87f, .9f, .95f};
+  // A continuous diffuse finish on the air conditioner. Its fascia should
+  // not receive shadows from the raised thermostat and logo.
+  if (k == 74) {
+    float shade = .91f + .07f * max(0.f, -n.y) + .045f * n.z;
+    return {shade, shade, .99f * shade};
+  }
+  if (k == 79)
+    return {1.65f, 1.43f, 1.08f};
   if (k == 71)
     return {1.8f, 1.8f, 1.8f};
   if (k == 8)
@@ -393,13 +401,14 @@ int main() {
       any_of(v.begin(), v.end(), [](const Vertex &p) { return p.kind == 40; });
   hasComputer =
       any_of(v.begin(), v.end(), [](const Vertex &p) { return p.kind == 48; });
-  // Omit lettering and the movable cupboard front from shadow and AO rays.
+  // Keep the movable props, lettering and AC display out of shadow and AO rays.
   q.erase(remove_if(q.begin(), q.end(),
                     [&](const Quad &face) {
                       int layer = v[face.a].kind;
                       return layer == 8 || layer == 37 || layer == 38 ||
                              layer == 51 || layer == 55 || layer == 62 ||
-                             layer == 63 || (layer >= 65 && layer <= 71) ||
+                             layer == 63 || layer == 74 || layer == 78 ||
+                             (layer >= 65 && layer <= 71) ||
                              (layer == 58 && v[face.a].pos.z > 3.10f);
                     }),
           q.end());

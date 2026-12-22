@@ -6,7 +6,8 @@ import {
 import { mazeSound, moveInMaze, mazeShader, seam } from "./backrooms.js";
 import * as T from "three";
 import { makeDrink, home, liquidVertex, drinkFragment } from "./drink.js";
-import { createCat } from "./cat.js";
+import { createCat, bowl } from "./cat.js";
+import { winterFragment, fairyLights } from "./winter.js";
 import { gunzipSync } from "fflate";
 import { trackMessage, vinyl } from "./vinyl.js";
 import { openBook, prepareBook } from "./book.js";
@@ -88,10 +89,14 @@ const maps = [
   "kirill.jpg",
   "spaten.png",
   "spe.png",
+  "sprig.png",
+  "only.png",
+  "myavs.png",
   ...new Set(galleries.flat().map((name) => name + ".jpg")),
 ];
 const vertexShader = `
  uniform vec3 drink;
+ uniform float food;
  attribute vec3 tint, light;
  varying vec3 P,N,C,L;
  varying vec2 U;
@@ -99,6 +104,9 @@ const vertexShader = `
   vec3 vertex=position;
   U=uv;
   ${liquidVertex}
+  #if K==78
+    if(uv.x>food) vertex.z=-.1;
+  #endif
   P=(modelMatrix * vec4(vertex,1.)).xyz;
   N=mat3(modelMatrix)*normal;
   C=tint;
@@ -322,6 +330,7 @@ const fragmentShader = `
     col*=1.-dot(contact,.44*exp(-190.*distanceToFeet*distanceToFeet)
                         +.36*(1.-smoothstep(.043,.061,distanceToFeet)));
   #endif
+  ${winterFragment}
   vec3 rgb=col*light+highlight+grain*speck;
   rgb=mix(rgb,1.-.15*exp(-max(rgb-.85,0.)/.15),step(.85,rgb));
   gl_FragColor=vec4(rgb,1.);
@@ -455,6 +464,29 @@ function decode(bytes, textures, index) {
   const a = read(Int32Array, nq),
     stride = read(Uint16Array, nq),
     triangles = new Uint32Array(6 * nq);
+  const byName = (name) => textures[maps.indexOf(name)];
+  const labels = {
+    39: "bag.png",
+    44: "brews.jpg",
+    45: "brews.jpg",
+    49: "jersey.png",
+    64: "kirill.jpg",
+    65: "spaten.png",
+    72: "spe.png",
+    75: "sprig.png",
+    76: "only.png",
+    77: "myavs.png",
+  };
+  function imageFor(k) {
+    if (maze)
+      return byName(
+        k === 52 ? "flock.webp" : k === 54 ? "baffle.webp" : "pile.webp",
+      );
+    if (k === 48) return monitor.texture;
+    if (k >= 28 && k <= 30) return byName(galleries[index][k - 28] + ".jpg");
+    if (k >= 10 && k <= 21) return textures[k - 10];
+    return labels[k] ? byName(labels[k]) : null;
+  }
   const materials = [];
   let prev = -1;
   for (let i = 0; i < nq; i++) {
@@ -474,44 +506,10 @@ function decode(bytes, textures, index) {
           depthWrite: k !== 68,
           side: maze && k >= 52 && k <= 55 ? T.FrontSide : T.DoubleSide,
           uniforms: {
+            food: cat.food,
             drink: { value: drink.state },
             contact: { value: drink.contact },
-            pic: {
-              value:
-                k === 72
-                  ? textures[maps.indexOf("spe.png")]
-                  : maze
-                    ? textures[
-                        maps.indexOf(
-                          k === 52
-                            ? "flock.webp"
-                            : k === 54
-                              ? "baffle.webp"
-                              : "pile.webp",
-                        )
-                      ]
-                    : k === 64 || k === 65
-                      ? textures[
-                          maps.indexOf(k === 64 ? "kirill.jpg" : "spaten.png")
-                        ]
-                      : k === 49
-                        ? textures[maps.indexOf("jersey.png")]
-                        : k === 48
-                          ? monitor.texture
-                          : k === 44 || k === 45
-                            ? textures[maps.indexOf("brews.jpg")]
-                            : k === 39
-                              ? textures[maps.indexOf("bag.png")]
-                              : k >= 28 && k <= 30
-                                ? textures[
-                                    maps.indexOf(
-                                      galleries[index][k - 28] + ".jpg",
-                                    )
-                                  ]
-                                : k <= 21
-                                  ? textures[k - 10] || null
-                                  : null,
-            },
+            pic: { value: imageFor(k) },
             wood: { value: textures[9] },
           },
         }),
@@ -530,6 +528,7 @@ function decode(bytes, textures, index) {
     mesh.userData.walls = read(Float32Array, (bytes.byteLength - cursor) / 4);
   } else mesh.position.y = -5.9 * index;
   scene.add(mesh);
+  if (index === 0) fairyLights(mesh, layer);
   // A room may have both a connecting door and an independent cupboard.
   // Submeshes share all vertex/index buffers with the stationary geometry.
   function attachLeaf(moving, layers) {
@@ -749,6 +748,10 @@ function pose(i) {
     [home.x + 0.54, home.y + 0.07, 1.27, -PI / 2, -0.913, fit(0.3, 0.435)],
     [home.x, home.y - 0.92, 1.69, PI, 0.027, fit(0.565, 0.82)],
     [home.x + 0.7, home.y - 1.2, 1.72, PI, 0.025, fit(0.485, 0.451)],
+    // 70–72: the fir, ornaments, and a floor-level view of Myavs's bowl.
+    [-1.22, -0.41, 1.43, -2.58, -0.135, fit(0.93, 0.47)],
+    [-1.36, -1.23, 1.31, -2.319, -0.043, fit(0.46, 0.395)],
+    [-1.845, 1.26, 0.6, -0.368, -0.412, fit(0.401, 0.385)],
   ];
   return poses[i];
 }
@@ -860,7 +863,9 @@ function leaveBed() {
 function positionPortal() {
   nearby = null;
   portal.hidden = true;
-  if (crossing || seated || drinking || anim || view === catView) return;
+  if (crossing || seated || drinking || anim) return;
+  const canFeed = active === 0 && cat.food.value === 0 && inReach(bowl);
+  if (view === catView && !canFeed) return;
   if (resting) {
     nearby = bed;
     portal.lastElementChild.textContent = "Встать";
@@ -883,6 +888,7 @@ function positionPortal() {
     handle = point;
     caption = text;
   }
+  if (canFeed) candidate(bowl, bowl, "Насыпать корм");
   if (active === 6 && nearBed()) candidate(bed, bed, "Лечь");
   if (active === 6 && inReach(drink.handle))
     candidate(drink, drink.handle, "Выпить");
@@ -951,6 +957,10 @@ function updateCabinet(t) {
 }
 function useDoor(door) {
   if (crossing || seated || drinking || !door) return;
+  if (door === bowl) {
+    if (active === 0 && inReach(bowl)) cat.refill();
+    return;
+  }
   if (door === bed) return toggleBed();
   if (door === drink) return startDrink();
   if (door === monitor) return sit();
@@ -1178,6 +1188,12 @@ function walk(dt) {
   }
   x = clamp(x + dx, -2.5, 2.32);
   y = clamp(y + dy, x < -0.76 ? -2.35 : x < 0.68 ? -2.59 : -2.06, 1.68);
+  // Leave the doorway clear and slide around the widest boughs.
+  const treeDistance = hypot(x + 2.244, y + 2.05);
+  if (treeDistance < 0.714) {
+    x = -2.244 + ((x + 2.244) * 0.714) / treeDistance;
+    y = -2.05 + ((y + 2.05) * 0.714) / treeDistance;
+  }
   const dist = hypot(x, y + 0.48);
   if (dist < 0.9) {
     x *= 0.9 / dist;
@@ -1469,6 +1485,51 @@ function frame(t) {
   }
   requestAnimationFrame(frame);
 }
+// Use the very same UV-mapped Blender panel in the zoom dialog. A flat
+// orthographic pass leaves the original portrait and navigation icon intact.
+let kirillPreview;
+function portraitView() {
+  if (kirillPreview) return kirillPreview;
+  const slot = room.material.findIndex((m) => m.defines.K === 64);
+  const map = room.material[slot].uniforms.pic.value;
+  const material = new T.MeshBasicMaterial({ map, side: T.DoubleSide });
+  const print = new T.Mesh(room.geometry, []);
+  print.material[slot] = material;
+  // Readback begins at the bottom of the framebuffer.
+  const eye = new T.OrthographicCamera(-0.2235, 0.2235, -0.67, 0.67, 0.01, 1);
+  eye.up.set(0, 0, 1);
+  eye.position.set(2.06, 2.4, 1.69);
+  eye.lookAt(2.06, 2.839, 1.69);
+  const height = Math.min(
+    map.image.height,
+    renderer.capabilities.maxTextureSize,
+  );
+  const width = Math.round(height / 3);
+  const buffer = new T.WebGLRenderTarget(width, height, { depthBuffer: false });
+  const result = document.createElement("canvas");
+  result.width = width;
+  result.height = height;
+  const data = new Uint8Array(width * height * 4);
+  try {
+    renderer.setRenderTarget(buffer);
+    renderer.render(print, eye);
+    renderer.readRenderTargetPixels(buffer, 0, 0, width, height, data);
+  } finally {
+    renderer.setRenderTarget(null);
+    material.dispose();
+    buffer.dispose();
+  }
+  result
+    .getContext("2d")
+    .putImageData(
+      new ImageData(new Uint8ClampedArray(data.buffer), width, height),
+      0,
+      0,
+    );
+  kirillPreview = result.toDataURL("image/jpeg", 0.98);
+  return kirillPreview;
+}
+
 function show(type, id) {
   keys.clear();
   $("#instructions").hidden = type !== "help";
@@ -1481,7 +1542,7 @@ function show(type, id) {
     photo.append(pic);
   } else if (type !== "help") {
     const img = new Image();
-    img.src = art(type + ".jpg");
+    img.src = type === "kirill" ? portraitView() : art(type + ".jpg");
     img.alt = {
       receipt: "Чек из паба Моллис",
       travel: "Карта путешествий Сергея",
@@ -1717,6 +1778,24 @@ function pick(a, b) {
     }
     return;
   }
+  if (
+    k === 77 ||
+    k === 78 ||
+    (hit.point.z < 0.12 &&
+      Math.abs(hit.point.x - bowl.x) < 0.31 &&
+      Math.abs(hit.point.y - bowl.y) < 0.24)
+  ) {
+    if (cat.food.value === 0 && inReach(bowl)) return useDoor(bowl);
+    return go(view === 72 ? 0 : 72);
+  }
+  if (
+    k === 75 ||
+    k === 76 ||
+    k === 79 ||
+    k === 80 ||
+    hypot(hit.point.x + 2.244, hit.point.y + 2.05) < 0.32
+  )
+    return go(view === 71 ? 70 : view === 70 || k === 76 ? 71 : 70);
   if (k === 21) return show("referee");
   if (k === 20) return show("poster");
   if (k === 9) return inReach(book) ? takeBook() : go(6);
@@ -1969,13 +2048,13 @@ async function start() {
     ...textures
   ] = await Promise.all([
     prepareBook(art).then(done),
-    geometryBytes("room.bin?v=31"),
+    geometryBytes("room.bin?v=33"),
     geometryBytes("valera.bin?v=13"),
     geometryBytes("damir.bin?v=30"),
     geometryBytes("slava.bin?v=20"),
     geometryBytes("sergey.bin?v=23"),
     geometryBytes("backrooms.bin?v=29"),
-    geometryBytes("kirill.bin?v=32"),
+    geometryBytes("kirill.bin?v=33"),
     geometryBytes("cat.bin?v=26"),
     ...maps.map(async (name) => {
       const path = art(name);
@@ -1989,6 +2068,8 @@ async function start() {
       return t;
     }),
   ]);
+  const requested = url.searchParams.get("view");
+  cat = createCat(gunzipSync(kitten), requested === "bowl");
   [data, extra, third, fourth, fifth, maze, sixth].forEach((bytes, index) => {
     const local = textures.slice();
     if (index !== 5)
@@ -1996,11 +2077,13 @@ async function start() {
     rooms.push(decode(gunzipSync(bytes), local, index));
   });
   room = rooms[0];
-  cat = createCat(gunzipSync(kitten));
   scene.add(cat.mesh);
   const routes = {
     ...roomRoutes,
     cat: [0, catView],
+    tree: [0, 70],
+    ornaments: [0, 71],
+    bowl: [0, 72],
     portraits: [0, 2],
     "kirill-portrait": [0, 64],
     window: [0, 3],
@@ -2052,7 +2135,6 @@ async function start() {
     "backrooms-hall": [5, 54],
     "backrooms-side": [5, 55],
   };
-  const requested = url.searchParams.get("view");
   const [index, initial] = Object.hasOwn(routes, requested)
     ? routes[requested]
     : roomRoutes.friends;

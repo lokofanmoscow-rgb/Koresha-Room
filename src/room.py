@@ -18,8 +18,7 @@ slava = "--slava" in sys.argv
 sergey = "--sergey" in sys.argv
 kirill = "--kirill" in sys.argv
 private = valera or damir or slava or sergey or kirill
-if private:
-    sys.path.insert(0, str(R / "src"))
+sys.path.insert(0, str(R / "src"))
 sc.name = (
     "Комната Кирилла"
     if kirill
@@ -115,6 +114,9 @@ maps = {
     64: "kirill.jpg",
     65: "spaten.png",
     72: "spe.png",
+    75: "sprig.png",
+    76: "only.png",
+    77: "myavs.png",
 }
 
 
@@ -182,11 +184,22 @@ def mat(col, k):
                 str(R / "docs/art" / maps[k]), check_existing=True
             )
             t.location = (-340, 300)
-            m.node_tree.links.new(t.outputs[0], bs.inputs["Base Color"])
+            if k in (76, 77):
+                mix = m.node_tree.nodes.new("ShaderNodeMixRGB")
+                mix.inputs[1].default_value = c
+                m.node_tree.links.new(t.outputs[1], mix.inputs[0])
+                m.node_tree.links.new(t.outputs[0], mix.inputs[2])
+                m.node_tree.links.new(mix.outputs[0], bs.inputs["Base Color"])
+                bs.inputs["Roughness"].default_value = 0.18
+                bs.inputs["Metallic"].default_value = 0.5 if k == 76 else 0.12
+            else:
+                m.node_tree.links.new(t.outputs[0], bs.inputs["Base Color"])
+            if k == 75:
+                m.node_tree.links.new(t.outputs[1], bs.inputs["Alpha"])
             if k == 11:
                 m.node_tree.links.new(t.outputs[0], bs.inputs["Emission Color"])
                 bs.inputs["Emission Strength"].default_value = 0.85
-        if k in (4, 48, 71):
+        if k in (4, 48, 71, 79):
             bs.inputs["Emission Color"].default_value = c
             bs.inputs["Emission Strength"].default_value = 2
         materials[key] = m
@@ -497,15 +510,30 @@ for i, x in enumerate(
     quad("352218", (x, 2.847, z), (0.444 + extra, 0, 0), (0, 0, 1.396), 0, 0.05)
     frame(x, 2.839, z, 0.45 + extra, 1.397, 0.009, gold, 2)
     frame(x, 2.827, z, 0.372 + extra, 1.358, 0.012, dark, 1)
-    quad(
-        white,
-        (x, 2.839, z),
-        (0.353 + extra, 0, 0),
-        (0, 0, 1.34),
-        64 if i == 4 else 10,
-        0.031,
-        (0, 0, 1, 1) if i == 4 else (i * 0.25 + 0.0009, 0, 0.2482, 1),
-    )
+    if i == 4:
+        # Keep the original framing at the hair and chin. Open out the figure
+        # across the collar, with the same UV grid on both canvases.
+        u, v = np.meshgrid(np.linspace(0, 1, 25), np.linspace(0, 1, 145))
+        t = np.clip((0.825 - v) / 0.044, 0, 1)
+        width = 1 + 0.188 * t * t * (3 - 2 * t)
+        grid(
+            white,
+            np.stack(
+                [x + (u - 0.5) * 0.447, 2.839 + 0 * u, z + (v - 0.5) * 1.34], axis=2
+            ),
+            64,
+            np.stack([0.5 + (u - 0.5) / width, v], axis=2),
+        )
+    else:
+        quad(
+            white,
+            (x, 2.839, z),
+            (0.353, 0, 0),
+            (0, 0, 1.34),
+            10,
+            0.031,
+            (i * 0.25 + 0.0009, 0, 0.2482, 1),
+        )
     if private:
         rod(gold, (x, 2.95, 2.58), (x, 2.62, 2.58), 0.018, 2)
         rod(gold, (x - 0.26, 2.62, 2.58), (x + 0.26, 2.62, 2.58), 0.043, 2)
@@ -805,8 +833,14 @@ def plant(x, y, z, s):
 
 if private:
     plant(-2.505 if sergey else -2.282, 2.248, 0.012, 1.13)
-if not private:
-    plant(-2.344, -2.262, 0.012, 1.42)
+else:
+    from winter import build as build_winter
+
+    def winter_part(name):
+        global part
+        part = name
+
+    build_winter(winter_part, grid, rod, cyl, ring, soft)
 part = "Портрет судьи"
 # The left bay on the east wall, viewed from the room. Screen right is -Y.
 cy, cz = 0.69, 2.05
@@ -1254,7 +1288,7 @@ for (label, c, k), items in sorted(groups.items(), key=lambda item: item[0][2]):
     me.normals_split_custom_set_from_vertices(n.tolist())
     ob = bpy.data.objects.new(label, me)
     ob.data.materials.append(mat(c, k))
-    if k in (8, 37, 38):
+    if k in (8, 37, 38, 71, 74):
         ob.visible_shadow = False
     sc.collection.objects.link(ob)
     if (private and label == "Дверь") or (kirill and label == "Дверь • Кирилл"):
