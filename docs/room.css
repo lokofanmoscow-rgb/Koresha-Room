@@ -125,29 +125,59 @@ button:focus-visible {
   display: none !important;
 }
 nav {
+  --icon: 32px;
   position: absolute;
   bottom: var(--bottom);
   left: 50%;
   transform: translateX(-50%);
-  padding: 6px;
+  width: min(660px, calc(100% - 314px));
+  padding: 5px;
   gap: 3px;
-  box-shadow: 0 6px 30px #130e0730;
+  background: #14150fe0;
+  box-shadow: 0 6px 30px #130e074d;
 }
 nav button {
   background: none;
   border: none;
-  width: auto;
-  height: 44px;
-  padding: 0 20px;
+  flex: 1;
+  min-width: 0;
+  height: 46px;
+  padding: 0;
   gap: 9px;
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 550;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
 nav button[aria-current="true"] {
   background: #f9d99d;
   color: #302216;
+}
+nav svg {
+  width: var(--icon);
+  height: var(--icon);
+  padding: 2px;
+}
+/* Use the four portraits already hanging in the shared room. */
+nav button:not([data-room="friends"])::before {
+  content: "";
+  width: var(--icon);
+  height: var(--icon);
+  border-radius: 50%;
+  background: url(art/friends.jpg) var(--face) / 600% auto no-repeat;
+  box-shadow: inset 0 0 0 1px #ffdfa375;
+}
+[data-room="valera"] {
+  --face: 6% 4.7%;
+}
+[data-room="damir"] {
+  --face: 35% 6.4%;
+}
+[data-room="slava"] {
+  --face: 65.2% 4.5%;
+}
+[data-room="sergey"] {
+  --face: 94.8% 6.2%;
 }
 #stick {
   position: absolute;
@@ -332,18 +362,6 @@ progress {
   accent-color: var(--gold);
 }
 @media (max-width: 850px), (max-height: 550px) {
-  nav button {
-    padding: 0 14px;
-    flex-direction: column;
-    gap: 4px;
-    font-size: 11px;
-    height: 51px;
-    border-radius: 19px;
-  }
-  nav {
-    border-radius: 24px;
-    padding: 4px;
-  }
   #stick {
     width: 88px;
     height: 88px;
@@ -361,19 +379,33 @@ progress {
     margin-right: 9px;
   }
 }
-@media (max-width: 610px) {
-  #stick {
-    bottom: calc(var(--bottom) + 77px);
+@media (max-width: 900px) {
+  nav {
+    --icon: 28px;
+    width: min(430px, calc(100% - 20px));
+    gap: 1px;
+    border-radius: 26px;
+    padding: 4px;
   }
+  nav button {
+    flex-direction: column;
+    gap: 2px;
+    font-size: clamp(11px, 3.2vw, 13px);
+    height: 56px;
+    border-radius: 21px;
+  }
+}
+@media (max-width: 690px) {
+  #stick {
+    bottom: calc(var(--bottom) + 80px);
+  }
+}
+@media (max-width: 610px) {
   h1 {
     font-size: clamp(17px, 5.1vw, 25px);
   }
   #full {
     display: none;
-  }
-  nav button {
-    padding: 0 12px;
-    min-width: 62px;
   }
   header {
     top: calc(18px + env(safe-area-inset-top));
@@ -384,20 +416,25 @@ progress {
   }
 }
 @media (max-height: 500px) {
-  #stick {
-    bottom: 14px;
-  }
   nav {
-    bottom: 10px;
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    --icon: 26px;
   }
   nav button {
-    height: 40px;
-    padding: 0 13px;
+    height: 44px;
     flex-direction: row;
+    gap: 6px;
     font-size: 12px;
   }
-  nav svg {
-    width: 18px;
+}
+@media (max-height: 500px) and (min-width: 691px) {
+  nav {
+    width: min(570px, calc(100% - 284px));
+  }
+}
+@media (max-height: 500px) and (max-width: 760px) {
+  nav svg, nav button:not([data-room="friends"])::before {
+    display: none;
   }
 }
 #vinyl,
@@ -432,27 +469,6 @@ progress {
 #track a {
   color: var(--cream);
   margin-left: 5px;
-}
-@media (max-width: 700px) {
-  nav {
-    max-width: 97vw;
-    gap: 1px;
-  }
-  nav button {
-    min-width: 0;
-    padding: 0 clamp(4px, 2.1vw, 12px);
-  }
-}
-@media (max-width: 370px) {
-  nav button {
-    font-size: 10px;
-    padding: 0 5px;
-  }
-}
-@media (min-width: 851px) and (max-width: 945px) {
-  nav button {
-    padding: 0 12px;
-  }
 }
 @media (max-height: 500px) {
   #track {
@@ -905,13 +921,8 @@ progress {
   box-shadow: 0 0 22px #ffc06366;
   border-color: var(--gold);
 }
-.backrooms #stick,
-.sergey #stick,
-.slava #stick,
-.damir #stick,
-.valera #stick {
-  bottom: var(--bottom);
-}
+.seated nav,
+.crossing nav,
 .seated header,
 .seated #stick,
 .seated .shade,

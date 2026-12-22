@@ -55,7 +55,7 @@ html = (
     (docs / "index.html")
     .read_text()
     .replace(
-        '<link rel="stylesheet" href="room.css?v=23" />', "<style>" + css + "</style>"
+        '<link rel="stylesheet" href="room.css?v=27" />', "<style>" + css + "</style>"
     )
 )
 code = (
@@ -65,7 +65,7 @@ code = (
     + js
 )
 html = html.replace(
-    '<script defer src="room.js?v=26"></script>', "<script>" + code + "</script>"
+    '<script defer src="room.js?v=27"></script>', "<script>" + code + "</script>"
 )
 (build / "Koresha-Room.html").write_text(
     html + "<!--" + (docs / "credits.txt").read_text() + "-->"

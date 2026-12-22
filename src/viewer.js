@@ -15,7 +15,9 @@ const canvas = $("#scene"),
   modal = $("#modal"),
   photo = $("#photo"),
   stick = $("#stick");
-const nav = [...document.querySelectorAll("nav button")];
+const roomNav = $("nav");
+const roomButtons = [...roomNav.querySelectorAll("button")];
+let navTop;
 const { sin, cos, min, max, PI, hypot } = Math;
 const clamp = (v, l, h) => max(l, min(h, v));
 const scene = new T.Scene(),
@@ -288,6 +290,14 @@ const titles = [
   "Комната Сергея",
   "Закулисье",
 ];
+// Shared landing views for direct links and the five room buttons.
+const roomRoutes = {
+  friends: [0, 0],
+  valera: [1, 9],
+  damir: [2, 15],
+  slava: [3, 26],
+  sergey: [4, 36],
+};
 const portal = $("#portal");
 const monitor = createMonitor();
 const screenCenter = new T.Vector3(0.28, -21.039, 1.203);
@@ -479,7 +489,7 @@ function pose(i) {
   const thin = ratio < 0.86;
   const fit = (h, w) =>
     clamp((360 / PI) * Math.atan(max(h, w / ratio)), 30, 115);
-  // 0–4 are menu views. Views 8–12 face the entrance, collection,
+  // 0–4 are views of the shared room. Views 8–12 face the entrance, collection,
   // selected shelf, return door and main room after the return trip.
   const poses = [
     thin
@@ -639,7 +649,6 @@ function go(i, instant = false) {
   if (crossing || seated) return;
   const dest = pose(i);
   view = i;
-  nav.forEach((b, j) => b.setAttribute("aria-current", i === j));
   if (instant) {
     setPose(dest);
     anim = null;
@@ -682,7 +691,10 @@ function switchRoom(index) {
     index === 4 ? "Светлая полоса" : "Включить гимн Бурятии",
   );
   syncSound();
-  $("nav").hidden = index !== 0;
+  for (const button of roomButtons) {
+    const [roomIndex] = roomRoutes[button.dataset.room];
+    button.setAttribute("aria-current", roomIndex === index);
+  }
   $("h1 span").textContent = titles[index];
   canvas.setAttribute(
     "aria-label",
@@ -742,7 +754,7 @@ function positionPortal() {
     8,
     innerWidth - portal.offsetWidth - 8,
   );
-  const top = clamp(sy - 68, 66, innerHeight - (active ? 78 : 134));
+  const top = clamp(sy - 68, 66, navTop - portal.offsetHeight - 12);
   portal.style.transform = `translate(${left}px,${top}px)`;
   portal.style.setProperty("--hx", sx - left + "px");
   portal.style.setProperty("--hy", sy - top + "px");
@@ -774,9 +786,7 @@ function useDoor(door) {
   const entering = door === doors[active];
   const approach = door.approach[entering ? 0 : 1];
   if (!inReach(handleFor(door))) return go(approach);
-  keys.clear();
-  touchX = touchY = 0;
-  drag = null;
+  resetControls();
   manual();
   crossing = {
     start: performance.now(),
@@ -788,7 +798,6 @@ function useDoor(door) {
     duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 2250,
   };
   showRooms([active, crossing.to]);
-  $("nav").hidden = true;
   document.body.classList.add("crossing");
 }
 portal.onclick = () => useDoor(nearby);
@@ -836,14 +845,27 @@ function traverse(now) {
 }
 function manual() {
   anim = null;
-  if (view !== -1) {
-    view = -1;
-    nav.forEach((b) => b.removeAttribute("aria-current"));
-  }
+  view = -1;
   dirty = true;
 }
-nav.forEach((b, i) => (b.onclick = () => go(i)));
+function resetControls() {
+  keys.clear();
+  touchX = touchY = 0;
+  stick.lastElementChild.style.transform = "";
+  drag = null;
+  tapped = false;
+}
+for (const button of roomButtons) {
+  const [index, landing] = roomRoutes[button.dataset.room];
+  button.onclick = () => {
+    if (!room || crossing || seated || modal.open || reader.open) return;
+    resetControls();
+    if (active !== index) switchRoom(index);
+    go(landing, true);
+  };
+}
 function resize() {
+  navTop = roomNav.offsetTop;
   let aspect = innerWidth / innerHeight;
   camera.aspect = aspect;
   renderer.setPixelRatio(
@@ -984,8 +1006,8 @@ function positionBook() {
     8,
     innerWidth - read.offsetWidth - 8,
   );
-  read.style.transform =
-    "translate(" + u + "px," + min(top + 26, innerHeight - 134) + "px)";
+  const y = min(top + 26, navTop - read.offsetHeight - 16);
+  read.style.transform = `translate(${u}px,${y}px)`;
 }
 function takeBook() {
   if (!inReach(book) || reader.open) return;
@@ -1019,7 +1041,8 @@ function positionVinyl(disc) {
     8,
     innerWidth - button.offsetWidth - 8,
   );
-  const w = top + 32 > innerHeight - 125 ? top - 66 : top + 32;
+  const maxTop = navTop - button.offsetHeight - 12;
+  const w = top + 32 <= maxTop ? top + 32 : min(top - 66, maxTop);
   button.style.transform = "translate(" + u + "px," + w + "px)";
   vinyl.prepare();
 }
@@ -1085,22 +1108,14 @@ function draw() {
   if (!pin.hidden) {
     pin.lastElementChild.textContent = near ? "Открыть чек" : "К столу";
     const px = clamp(u, 25, innerWidth - pin.offsetWidth);
-    pin.style.transform =
-      "translate(" +
-      (px - 12) +
-      "px," +
-      (min(w, innerHeight - 114) - pin.offsetHeight / 2) +
-      "px)";
+    const py = min(w - pin.offsetHeight / 2, navTop - pin.offsetHeight - 12);
+    pin.style.transform = `translate(${px - 12}px,${py}px)`;
   }
 }
 function sit() {
   if (active !== 4 || seated || crossing) return;
   if (!inReach(screenCenter)) return go(42);
-  keys.clear();
-  touchX = touchY = 0;
-  stick.lastElementChild.style.transform = "";
-  drag = null;
-  tapped = false;
+  resetControls();
   const fromView = view;
   manual();
   document.body.classList.add("seated");
@@ -1665,15 +1680,14 @@ async function start() {
   cat = createCat(gunzipSync(kitten));
   scene.add(cat.mesh);
   const routes = {
+    ...roomRoutes,
     cat: [0, catView],
     referee: [0, 5],
     book: [0, 6],
     vinyl: [0, 7],
     door: [0, 8],
-    valera: [1, 9],
     posters: [1, 13],
     "damir-door": [1, 14],
-    damir: [2, 15],
     cupboard: [2, 18],
     echpochmak: [2, 19],
     "damir-posters": [2, 20],
@@ -1681,7 +1695,6 @@ async function start() {
     "damir-table": [2, 22],
     "damir-clubs": [2, 24],
     "slava-door": [2, 25],
-    slava: [3, 26],
     "slava-return": [3, 27],
     "slava-table": [3, 29],
     "slava-vinyl": [3, 30],
@@ -1690,7 +1703,6 @@ async function start() {
     buuzy: [3, 33],
     croutons: [3, 34],
     "sergey-door": [3, 35],
-    sergey: [4, 36],
     "sergey-return": [4, 37],
     "sergey-table": [4, 39],
     "sergey-posters": [4, 40],
@@ -1711,7 +1723,7 @@ async function start() {
   const requested = url.searchParams.get("view");
   const [index, initial] = Object.hasOwn(routes, requested)
     ? routes[requested]
-    : [0, 0];
+    : roomRoutes.friends;
   setupAudio();
   switchRoom(index);
   view = initial;
