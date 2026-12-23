@@ -32,12 +32,12 @@ for expression in [
     '"art/damir.jpg?v=22"',
     '"art/loko.jpg?v=21"',
     '"art/" + name',
-    '"kirill.bin?v=33"',
+    '"kirill.bin?v=35"',
     '"room.bin?v=34"',
     '"cat.bin?v=26"',
     '"valera.bin?v=13"',
     '"damir.bin?v=30"',
-    '"slava.bin?v=20"',
+    '"slava.bin?v=35"',
     '"sergey.bin?v=23"',
     '"backrooms.bin?v=29"',
     '"buryatia.mp3"',
@@ -59,7 +59,7 @@ html = (
     (docs / "index.html")
     .read_text()
     .replace(
-        '<link rel="stylesheet" href="room.css?v=32" />', "<style>" + css + "</style>"
+        '<link rel="stylesheet" href="room.css?v=35" />', "<style>" + css + "</style>"
     )
 )
 code = (
@@ -70,7 +70,7 @@ code = (
     + js
 )
 html = html.replace(
-    '<script defer src="room.js?v=34"></script>', "<script>" + code + "</script>"
+    '<script defer src="room.js?v=35"></script>', "<script>" + code + "</script>"
 )
 (build / "Koresha-Room.html").write_text(
     html + "<!--" + (docs / "credits.txt").read_text() + "-->"

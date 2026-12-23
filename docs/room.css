@@ -619,7 +619,7 @@ progress {
   color: #e9c381;
   background:
     linear-gradient(
-      270deg,
+      var(--edge),
       #170406cc,
       transparent 10%,
       #ffffff07 32%,
@@ -858,6 +858,24 @@ progress {
   width: 203%;
   right: 0;
   bottom: 0;
+}
+.park {
+  width: 87%;
+  margin: 0;
+  text-align: center;
+  font:
+    italic 6.6cqw/1.2 Georgia,
+    serif;
+  text-wrap: balance;
+}
+.park .print {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  margin-bottom: 9%;
+}
+.park img {
+  inset: 0;
+  width: 100%;
 }
 .folio {
   position: absolute;

@@ -39,6 +39,7 @@ const contents = [
   '<div class="print snow"><img data-file="pub.jpg" alt="Собака в снегу"></div>',
   '<div class="print balloon"><img data-file="pub.jpg" alt="Друг с белым воздушным шаром"></div>',
   '<figure class="tactics"><div class="print hand"><img data-file="pub.jpg" alt="Рука у края стола"></div><figcaption>ТАКТИКА ПРИГОЖИНА</figcaption></figure>',
+  '<figure class="park"><div class="print"><img data-file="pines.jpg" alt="Солнечная аллея с высокими пиниями"></div><figcaption>Это что я вижу после кексов</figcaption></figure>',
 ];
 
 // Keep the decoded photo elements on their original pages across page turns.
@@ -73,6 +74,8 @@ const lining = document.createElement("div");
 lining.className = "lining left";
 lining.setAttribute("aria-hidden", "true");
 lining.append(document.querySelector("h1 .mark").cloneNode(true));
+const endpaper = lining.cloneNode(true);
+endpaper.className = "lining right";
 leaves.forEach((leaf, n) =>
   leaf.classList.add(n && n % 2 === 0 ? "left" : "right"),
 );
@@ -81,7 +84,8 @@ let index, busy, gesture, returnBook;
 function sides(i) {
   const [first, second] = spreads[i];
   if (!i) return [null, leaves[0]];
-  return second ? [leaves[first], leaves[second]] : [lining, leaves[first]];
+  if (second) return [leaves[first], leaves[second]];
+  return first === 1 ? [lining, leaves[first]] : [leaves[first], endpaper];
 }
 function paint(i) {
   index = i;
@@ -182,11 +186,16 @@ async function close() {
   returnBook();
   busy = false;
 }
-export async function openBook(onReturn) {
+export async function openBook(onReturn, page = 0) {
   if (reader.open || busy) return;
   returnBook = onReturn;
   busy = true;
-  paint(0);
+  paint(
+    Math.max(
+      0,
+      spreads.findIndex((pages) => pages.includes(page)),
+    ),
+  );
   reader.showModal();
   await move(shelf(), "none", 300);
   busy = false;

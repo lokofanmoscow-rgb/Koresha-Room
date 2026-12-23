@@ -7,6 +7,7 @@ import { mazeSound, moveInMaze, mazeShader, seam } from "./backrooms.js";
 import * as T from "three";
 import { makeDrink, home, liquidVertex, drinkFragment } from "./drink.js";
 import { createCat, bowl } from "./cat.js";
+import { miniatureFragment } from "./miniature.js";
 import { winterFragment, fairyLights } from "./winter.js";
 import { gunzipSync } from "fflate";
 import { trackMessage, vinyl } from "./vinyl.js";
@@ -326,10 +327,16 @@ const fragmentShader = `
     col*=1.-.78*cut;
     highlight*=1.-cut;
     vec2 d=P.xy-vec2(-6.1,-13.925);
+    vec2 offset=d-vec2(.058,.50);
+    vec2 car=abs(mat2(-.792,-.61,.61,-.792)*offset);
+    vec2 wheel=car-vec2(.1,.057);
+    float underbody=length(max(car-vec2(.123,.023),0.));
+    col*=(1.-.53*exp(-820.*underbody*underbody))*(1.-.55*exp(-6000.*dot(wheel,wheel)));
     vec2 distanceToFeet=vec2(length(d+vec2(0.,.065)),length(d-vec2(0.,.19)));
     col*=1.-dot(contact,.44*exp(-190.*distanceToFeet*distanceToFeet)
                         +.36*(1.-smoothstep(.043,.061,distanceToFeet)));
   #endif
+  ${miniatureFragment}
   ${winterFragment}
   vec3 rgb=col*light+highlight+grain*speck;
   rgb=mix(rgb,1.-.15*exp(-max(rgb-.85,0.)/.15),step(.85,rgb));
@@ -502,8 +509,8 @@ function decode(bytes, textures, index) {
           fragmentShader: maze ? mazeShader : fragmentShader,
           defines:
             index === 6 && k === 19 ? { K: k, KIRILL_TABLE: 1 } : { K: k },
-          transparent: k === 68,
-          depthWrite: k !== 68,
+          transparent: k === 68 || k === 85,
+          depthWrite: k !== 68 && k !== 85,
           side: maze && k >= 52 && k <= 55 ? T.FrontSide : T.DoubleSide,
           uniforms: {
             food: cat.food,
@@ -656,7 +663,7 @@ function pose(i) {
     [-2.18, -16.07, 1.43, 0, -0.188, thin ? 86 : 67],
     [-1.86, -13.51, 1.49, 0.62, -0.155, fit(0.59, 0.514)],
     // Slava's table, record player, prints, window, and individual dishes.
-    [0, -17.14, 1.41, PI, -0.787, fit(0.48, 0.62)],
+    [0, -17.14, 1.41, PI, -0.823, fit(0.49, 0.62)],
     [0.26, -16.31, 1.42, 0, -0.393, fit(0.69, 0.94)],
     [
       -0.55,
@@ -738,7 +745,7 @@ function pose(i) {
     [-1.69, -13.35, 1.49, -PI / 2, -0.18, thin ? fit(1.0, 0.53) : 76],
     [-4.41, -13.35, 1.49, PI / 2, -0.18, thin ? fit(1.0, 0.53) : 76],
     [-1.56, -13.34, 1.48, 0.8, -0.17, thin ? 87 : 65],
-    [home.x + 0.69, home.y + 0.068, 1.32, -PI / 2, -0.55, fit(0.425, 0.44)],
+    [home.x + 0.69, home.y + 0.172, 1.32, -PI / 2, -0.58, fit(0.45, 0.61)],
     [home.x - 0.72, home.y - 1.16, 1.71, PI, 0.03, fit(0.565, 0.376)],
     [home.x + 0.1, home.y + 0.23, 1.73, 0, 0.063, fit(0.46, 0.61)],
     [2.06, 1.46, 1.78, 0, 0.062, fit(0.93, 0.45)],
@@ -752,6 +759,19 @@ function pose(i) {
     [-1.22, -0.41, 1.43, -2.58, -0.135, fit(0.93, 0.47)],
     [-1.36, -1.23, 1.31, -2.319, -0.043, fit(0.46, 0.395)],
     [-1.845, 1.26, 0.6, -0.368, -0.412, fit(0.401, 0.385)],
+    // 73–75: both ends of the Accord, then the souvenir on Slava's table.
+    [home.x + 0.708, home.y + 0.574, 0.966, -1.705, -0.181, fit(0.215, 0.322)],
+    [
+      home.x - 0.228,
+      home.y + 1.123,
+      1.04,
+      PI - 0.387,
+      -0.293,
+      fit(0.23, 0.306),
+    ],
+    [0, -17.451, 1.06, PI, -1.307, fit(0.477, 0.304)],
+    // The drinking animation keeps the rim centred as the glass rises.
+    [home.x + 0.69, home.y + 0.068, 1.32, -PI / 2, -0.55, fit(0.425, 0.44)],
   ];
   return poses[i];
 }
@@ -890,7 +910,7 @@ function positionPortal() {
   }
   if (canFeed) candidate(bowl, bowl, "Насыпать корм");
   if (active === 6 && nearBed()) candidate(bed, bed, "Лечь");
-  if (active === 6 && inReach(drink.handle))
+  if (active === 6 && view !== 73 && view !== 74 && inReach(drink.handle))
     candidate(drink, drink.handle, "Выпить");
   if (active === 4 && inReach(screenCenter))
     candidate(monitor, screenCenter, "Сесть");
@@ -1231,7 +1251,7 @@ function positionBook() {
   const y = min(top + 26, navTop - read.offsetHeight - 16);
   read.style.transform = `translate(${u}px,${y}px)`;
 }
-function takeBook() {
+function takeBook(page = 0) {
   if (!inReach(book) || reader.open) return;
   keys.clear();
   touchX = touchY = 0;
@@ -1241,9 +1261,9 @@ function takeBook() {
   openBook(() => {
     cover.visible = true;
     dirty = true;
-  });
+  }, page);
 }
-read.onclick = takeBook;
+read.onclick = () => takeBook();
 function positionVinyl(disc) {
   const p = target.copy(disc).project(camera);
   const left = (innerWidth * (1 + p.x)) / 2;
@@ -1338,7 +1358,7 @@ function finishDrink() {
 function drinkFrame(now) {
   const t = max(0, (now - drinking.start) / 1000);
   if (t >= 9.86) return finishDrink();
-  const close = pose(61);
+  const close = pose(76);
   const pour =
     T.MathUtils.smoothstep(t, 4.36, 5.11) -
     T.MathUtils.smoothstep(t, 8.35, 9.12);
@@ -1651,6 +1671,8 @@ function pick(a, b) {
     if (k >= 28 && k <= 30) return show(galleries[active][k - 28]);
     if (k === 10) return show("person", active - 1);
     if (active === 6) {
+      if (k >= 84 && k <= 89)
+        return go(view === 73 ? 74 : view === 74 ? 61 : 73);
       const local = hit.point.clone().sub(home);
       if (
         k === 73 ||
@@ -1723,6 +1745,16 @@ function pick(a, b) {
           hit.point.z < 1.12)
       )
         return inReach(anthemDisc) ? vinyl.toggle() : go(30);
+      // Include the hole and a small touch margin around the rounded ends.
+      const dx = hit.point.x,
+        dy = hit.point.y + 17.533;
+      const along = Math.abs(dy * 0.911 - dx * 0.412);
+      if (
+        (k >= 81 && k <= 83) ||
+        (k === 19 &&
+          hypot(dx * 0.911 + dy * 0.412, max(0, along - 0.054)) < 0.055)
+      )
+        return go(view === 75 ? 29 : 75);
       if (k === 19) return go(view === 29 ? 26 : 29);
       if (
         k === 34 ||
@@ -2037,10 +2069,10 @@ async function start() {
     geometryBytes("room.bin?v=34"),
     geometryBytes("valera.bin?v=13"),
     geometryBytes("damir.bin?v=30"),
-    geometryBytes("slava.bin?v=20"),
+    geometryBytes("slava.bin?v=35"),
     geometryBytes("sergey.bin?v=23"),
     geometryBytes("backrooms.bin?v=29"),
-    geometryBytes("kirill.bin?v=33"),
+    geometryBytes("kirill.bin?v=35"),
     geometryBytes("cat.bin?v=26"),
     ...maps.map(async (name) => {
       const path = art(name);
@@ -2076,6 +2108,9 @@ async function start() {
     "kirill-door": [2, 58],
     "kirill-return": [6, 59],
     "kirill-table": [6, 61],
+    accord: [6, 73],
+    "accord-rear": [6, 74],
+    opener: [3, 75],
     "kirill-poster": [6, 62],
     "kirill-ac": [6, 63],
     "kirill-bed": [6, 65],
@@ -2133,6 +2168,8 @@ async function start() {
   window.addEventListener("resize", resize);
   draw();
   $("#wait").remove();
+  if (requested === "book" && url.searchParams.has("page"))
+    takeBook(Number(url.searchParams.get("page")));
   requestAnimationFrame(frame);
 }
 start().catch((e) => {

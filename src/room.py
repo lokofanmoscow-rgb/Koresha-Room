@@ -132,6 +132,27 @@ def mat(col, k):
         if k in (2, 3, 23, 38, 63, 66):
             bs.inputs["Metallic"].default_value = 0.73
         bs.inputs["Roughness"].default_value = 0.29 if k in (1, 2, 3, 19) else 0.68
+        if 81 <= k <= 89:
+            # Nickel, brass, relief, lacquer, tinted glass, chrome and soft trim.
+            bs.inputs["Metallic"].default_value = (
+                0.83 if k in (81, 82, 83, 86) else 0.21
+            )
+            bs.inputs["Roughness"].default_value = {
+                81: 0.24,
+                82: 0.32,
+                83: 0.23,
+                84: 0.17,
+                85: 0.095,
+                86: 0.22,
+                87: 0.71,
+                88: 0.37,
+                89: 0.15,
+            }[k]
+            if k == 85:
+                bs.inputs["Transmission Weight"].default_value = 0.65
+                bs.inputs["IOR"].default_value = 1.46
+            if k in (84, 85, 89):
+                bs.inputs["Coat Weight"].default_value = 0.85
         if k in (65, 66, 68, 69):
             bs.inputs["Roughness"].default_value = {
                 65: 0.31,
@@ -1109,6 +1130,9 @@ if private:
 
     if kirill:
         from kirill import furnish, bed
+        from accord import build as accord
+
+        accord(select_part, grid)
 
         furnish(select_part, grid, box, rod, cyl, ring, soft, ty)
         bed(select_part, grid, box, cyl, soft)
@@ -1140,6 +1164,9 @@ if private:
         build_computer(select_part, box, quad, cyl, rod, ring, soft)
     elif slava:
         from slava import build_table, build_balloon
+        from amsterdam import build as opener
+
+        opener(select_part, grid)
 
         build_table(select_part, grid, ty)
         build_balloon(select_part, grid)
