@@ -82,6 +82,7 @@ maps = {
     19: "wood.jpg",
     20: "poster.jpg",
     21: "referee.jpg",
+    27: "expectation.jpg",
     28: "kuroko.jpg"
     if kirill
     else "loko.jpg"
@@ -1220,7 +1221,9 @@ if private:
             groups.setdefault(key, []).append((pts, n * (-1, -1, 1), uv, f))
 
     entry_posters = "Постеры • Рубин и Спартак"
-    if kirill:
+    if valera:
+        entry_posters = "Постер • Ожидание и реальность"
+    elif kirill:
         entry_posters = "Постеры • Баскетбол Куроко и Зенит"
     posters = (
         [(28, -0.72, 1.0, 1.424), (29, 0.70, 1.12, 1.12)]
@@ -1236,21 +1239,26 @@ if private:
         ]
         if damir
         else [
+            (27, -0.67, 1.84, 1.84 * 992 / 1585),
             (28, 1.52, 1.12, 1.12),
             (29, 0.08, 1.12, 1.12),
             (30, -1.5, 1.44, 1.08),
         ]
     )
+
+    def on_entrance_wall(k):
+        return k == 27 or kirill or (damir and k != 30)
+
     for k, y, w, h in posters:
         part = "Постеры • Манчестер Сити, Зенит, Наруто"
-        if kirill:
+        if on_entrance_wall(k):
             part = entry_posters
         elif sergey:
             part = "Постеры • Локомотив и Noize MC"
         elif slava:
             part = "Постеры • Зенит, Атака титанов и Наруто"
         elif damir:
-            part = "Постер • Деклан Райс" if k == 30 else entry_posters
+            part = "Постер • Деклан Райс"
         z = 1.76
         if damir and k == 30:
             # Thin matte-black rails with a recessed inner edge. No glazing.
@@ -1305,8 +1313,8 @@ for (label, c, k), items in sorted(groups.items(), key=lambda item: item[0][2]):
     offsets = np.cumsum([0] + [len(p) for p in pos[:-1]])
     idx = np.concatenate([q + o for q, o in zip(quads, offsets)]).astype("i")
     p, n, uv = map(np.concatenate, (pos, nor, tex))
-    if (damir or kirill) and label == entry_posters:
-        # Rotate both frames, prints and lamps together onto the entrance wall.
+    if private and label == entry_posters:
+        # Rotate frames, prints and lamps together onto the entrance wall.
         p = p[:, [1, 0, 2]] * (1, -1, 1) + (0, 0.10, 0)
         n = n[:, [1, 0, 2]] * (1, -1, 1)
     if label == "Афиша • Макс Корж":
@@ -1392,7 +1400,7 @@ for x in portraits:
 if private:
     for k, y, _, _ in posters:
         source, target = (2.75, y, 2.5), (3, y, 1.7)
-        if kirill or (damir and k != 30):
+        if on_entrance_wall(k):
             source, target = (y, -2.65, 2.5), (y, -2.9, 1.7)
         light("Постер", source, (1, 0.87, 0.69), 8, 0.57, target)
     light("Стол", (0, -0.8, 2.2), (1, 0.95, 0.9), 24, 1.15, (0, ty, 0.97))

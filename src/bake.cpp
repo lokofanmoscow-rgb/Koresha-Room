@@ -324,6 +324,8 @@ Vec lighting(Vertex v) {
     if (hasSpaten && p.y < -2.3f)
       for (float x : {-.72f, .70f})
         posterLight(p.x - x, 2.9f + p.y);
+    if (hasDisplay && p.y < -2.3f)
+      posterLight(p.x + .67f, 2.9f + p.y);
     if (hasDisplay && p.x > 2.4f)
       for (float y : {1.52f, .08f, -1.5f})
         posterLight(p.y - y, 3.f - p.x);
@@ -359,7 +361,7 @@ Vec lighting(Vertex v) {
     float fill = (.34f + .66f * ao) * (.49f + .55f * key);
     light = light * .36f + Vec{1, .98, .955} * fill;
   }
-  if ((k >= 28 && k <= 30) || k == 10 || k == 64 || k == 72 || k == 20 || k == 21 ||
+  if ((k >= 27 && k <= 30) || k == 10 || k == 64 || k == 72 || k == 20 || k == 21 ||
       (k >= 14 && k <= 17))
     light = light * .43 + Vec{.68, .64, .59};
   if (k == 34 && p.z < .821f)

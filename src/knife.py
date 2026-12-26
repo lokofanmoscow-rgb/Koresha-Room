@@ -130,7 +130,8 @@ def build(part, grid):
         )
         m.oval(steel, (cx, cy, z + 0.55), (1.54, 1.54, 0.22), 1)
     part("Записка • На случай окончания СВО")
-    paper = Model(grid, (0.193, -0.102, 0.8031), pi + 0.084, 0.001)
+    # Leave space for the paper between the handle and the brass inlay.
+    paper = Model(grid, (0.139, 0.133, 0.8031), pi + 0.084, 0.001)
     a, b = np.meshgrid(np.linspace(-1, 1, 29), np.linspace(-1, 1, 21))
     # Curl up one corner and gently bow the opposite edge.
     h = (

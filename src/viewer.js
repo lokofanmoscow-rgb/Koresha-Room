@@ -94,6 +94,7 @@ const maps = [
   "only.png",
   "myavs.png",
   "note.png",
+  "expectation.jpg",
   ...new Set(galleries.flat().map((name) => name + ".jpg")),
 ];
 const vertexShader = `
@@ -144,7 +145,7 @@ const fragmentShader = `
   vec3 col=C;
   float speck=hash(floor(gl_FragCoord.xy))-.5;
   float grain=.027;
-  #if (K >= 10 && K <= 21) || (K >= 28 && K <= 30) || K==39 || K==44 || K==45 || K==64 || K==65 || K==72 || K==92
+  #if (K >= 10 && K <= 21) || (K >= 27 && K <= 30) || K==39 || K==44 || K==45 || K==64 || K==65 || K==72 || K==92
     col=texture2D(pic,U).rgb;
   #endif
   #if K==39
@@ -500,6 +501,7 @@ function decode(bytes, textures, index) {
     triangles = new Uint32Array(6 * nq);
   const byName = (name) => textures[maps.indexOf(name)];
   const labels = {
+    27: "expectation.jpg",
     39: "bag.png",
     44: "brews.jpg",
     45: "brews.jpg",
@@ -837,10 +839,14 @@ function pose(i) {
     // The drinking animation keeps the rim centred as the glass rises.
     [home.x + 0.69, home.y + 0.068, 1.32, -PI / 2, -0.55, fit(0.425, 0.44)],
     // Knife, lower cupboard, open display, one pair at eye level.
-    [0.18, 0.18, 1.19, PI, -1.087, fit(0.397, 0.535)],
+    [0.18, 0.31, 1.19, PI, -1.026, fit(0.397, 0.5)],
     [1.35, -1.23, 1.27, PI / 2, -0.595, fit(0.56, 0.64)],
     [1.29, -1.23, 0.605, PI / 2, -0.123, fit(0.406, 0.74)],
     [2.31, -1.252, 0.53, PI / 2 + 0.16, -0.18, fit(0.3, 0.309)],
+    // The print beside Valera's door to the shared room.
+    thin
+      ? [0.67, -4.93, 1.76, 0, 0, fit(0.5, 0.59)]
+      : [-0.26, -4.92, 1.67, 0, -0.047, fit(0.55, 1.21)],
   ];
   return poses[i];
 }
@@ -1671,6 +1677,7 @@ function show(type, id) {
       spartak: "Спартак Москва",
       rice: "Арсенал • IT’S NOT DONE. — Деклан Райс. Arsenal FC, 2026 Premier League Champions",
       city: "Манчестер Сити",
+      expectation: "После окончания СВО • ожидание и реальность",
       zenit: "Зенит",
       naruto: "Наруто Узумаки",
       poster: "Афиша Макса Коржа в Стамбуле",
@@ -1777,6 +1784,7 @@ function pick(a, b) {
   if (k === 22 || k === 23)
     return useDoor(doors.find((d) => d.pivot === hit.object.parent));
   if (active) {
+    if (k === 27) return show("expectation");
     if (k >= 28 && k <= 30) return show(galleries[active][k - 28]);
     if (k === 10) return show("person", active - 1);
     if (active === 6) {
@@ -2188,8 +2196,8 @@ async function start() {
     ...textures
   ] = await Promise.all([
     prepareBook(art).then(done),
-    geometryBytes("room.bin?v=36"),
-    geometryBytes("valera.bin?v=13"),
+    geometryBytes("room.bin?v=37"),
+    geometryBytes("valera.bin?v=37"),
     geometryBytes("damir.bin?v=30"),
     geometryBytes("slava.bin?v=35"),
     geometryBytes("sergey.bin?v=23"),
@@ -2247,6 +2255,7 @@ async function start() {
     vinyl: [0, 7],
     door: [0, 8],
     posters: [1, 13],
+    "valera-meme": [1, 81],
     "damir-door": [1, 14],
     cupboard: [2, 18],
     echpochmak: [2, 19],
