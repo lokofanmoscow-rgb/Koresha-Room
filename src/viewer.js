@@ -357,6 +357,27 @@ const fragmentShader = `
     col*=1.-dot(contact,.44*exp(-190.*distanceToFeet*distanceToFeet)
                         +.36*(1.-smoothstep(.043,.061,distanceToFeet)));
   #endif
+  #if K>=100 && K<=104
+    // Keep the illustration monochrome under the amber room lights.
+    float occlusion=clamp(dot(L,vec3(.39,.43,.18)),0.,1.15);
+    float diffuse=dot(n,normalize(vec3(-.52,-.72,.59)));
+    float band=smoothstep(.04,.115,diffuse);
+    float edge=pow(1.-clamp(abs(dot(n,v)),0.,1.),3.);
+    grain=.011;
+    light=vec3((.47+.35*occlusion+.17*band+.11*max(0.,diffuse)));
+    #if K==100
+      highlight=vec3(.051*edge+.022*smoothstep(.64,.73,diffuse))*occlusion;
+    #elif K==101
+      float glint=pow(max(0.,dot(r,normalize(vec3(-.64,-.26,.84)))),12.);
+      highlight=vec3(.075*edge+.065*glint+.06*windowGlow)*occlusion;
+    #elif K==102
+      light=vec3(.66+.19*occlusion+.13*band+.071*max(0.,diffuse));
+    #elif K==103
+      highlight=vec3(.035*edge+.023*smoothstep(.55,.74,diffuse))*occlusion;
+    #elif K==104
+      light=vec3(.88);
+    #endif
+  #endif
   ${miniatureFragment}
   ${winterFragment}
   vec3 rgb=col*light+highlight+grain*speck;
@@ -854,6 +875,16 @@ function pose(i) {
     [trip.x - 0.33, trip.y + 1.26, 1.52, PI + 0.072, -0.081, thin ? 104 : 96],
     [trip.x, trip.y - 1.37, 1.52, 0, -0.038, thin ? 90 : 65],
     [trip.x, trip.y + trip.end + 0.4, 1.52, 0, 0.235, thin ? 90 : 65],
+    // Centre cushion, then a close view of the ink work on the face.
+    [
+      0.083,
+      0.46,
+      1.025,
+      -0.052,
+      -0.218,
+      max(fit(0.78, 0.537), clamp(65 + 8200 / innerHeight, 74, 90)),
+    ],
+    [0.07, 1.305, 1.332, -0.128, -0.136, fit(0.537, 0.43)],
   ];
   return poses[i];
 }
@@ -2027,6 +2058,7 @@ function pick(a, b) {
     hypot(hit.point.x + 2.244, hit.point.y + 2.05) < 0.32
   )
     return go(view === 71 ? 70 : view === 70 || k === 76 ? 71 : 70);
+  if (k >= 100 && k <= 104) return go(view === 85 ? 86 : view === 86 ? 0 : 85);
   if (k >= 90 && k <= 92) return go(view === 77 ? 1 : 77);
   if (k >= 93 && k <= 96) return toggleShelves();
   if (
@@ -2152,6 +2184,8 @@ window.addEventListener("keydown", (e) => {
   )
     return;
   if (e.code === "Escape" && view === catView) return go(0);
+  if (e.code === "Escape" && (view === 85 || view === 86))
+    return go(view === 86 ? 85 : 0);
   if (e.code === "Escape" && view === 77) return go(1);
   if (e.code === "Escape" && view === 80) return go(79);
   if (e.code === "KeyE" && !e.repeat) {
@@ -2311,7 +2345,7 @@ async function start() {
     ...textures
   ] = await Promise.all([
     prepareBook(art).then(done),
-    geometryBytes("room.bin?v=37"),
+    geometryBytes("room.bin?v=40"),
     geometryBytes("valera.bin?v=37"),
     geometryBytes("damir.bin?v=30"),
     geometryBytes("slava.bin?v=35"),
@@ -2414,6 +2448,8 @@ async function start() {
     "backrooms-lift": [5, 82],
     numbered: [5, 83],
     white: [5, 84],
+    madara: [0, 85],
+    "madara-face": [0, 86],
   };
   const [index, initial] = Object.hasOwn(routes, requested)
     ? routes[requested]

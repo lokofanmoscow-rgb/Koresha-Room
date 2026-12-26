@@ -866,7 +866,7 @@ def plant(x, y, z, s):
 if private:
     plant(-2.505 if sergey else -2.282, 2.248, 0.012, 1.13)
 else:
-    import knife, spectacles
+    import knife, spectacles, madara
     from winter import build as build_winter
 
     def shared_part(name):
@@ -875,6 +875,7 @@ else:
 
     build_winter(shared_part, grid, rod, cyl, ring, soft)
     knife.build(shared_part, grid)
+    madara.build(shared_part, grid)
 part = "Портрет судьи"
 # The left bay on the east wall, viewed from the room. Screen right is -Y.
 cy, cz = 0.69, 2.05
