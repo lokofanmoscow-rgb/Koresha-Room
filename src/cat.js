@@ -118,12 +118,17 @@ const fragmentShader = `
     } else if(kind>4.5) {
       col+=.24*pow(max(0.,dot(refl,l)),18.);
     }
+    #ifdef GIANT
+      float fog=smoothstep(63.,166.,distance(cameraPosition,P));
+      col=mix(col*vec3(1.045,1.076,1.116)+.025,vec3(1.),fog);
+    #endif
     gl_FragColor=vec4(col,1.);
   }
 `;
 
-function contactShadow(paws) {
+function contactShadow(paws, giant) {
   const mat = new T.ShaderMaterial({
+    defines: { GIANT: giant },
     transparent: true,
     depthWrite: false,
     uniforms: { paws: { value: paws } },
@@ -143,15 +148,24 @@ function contactShadow(paws) {
       uniform vec3 paws[4];
       float blot(vec2 xy,vec2 size){vec2 q=xy/size;return exp(-dot(q,q));}
       void main(){
+        #ifdef GIANT
+        if(world.z>.01) discard;
+        #else
         bool rug=abs(world.x)<1.93 && abs(world.y-.075)<1.68;
         if(rug!=(world.z>.01)) discard;
+        #endif
         float a=.44*blot(local,vec2(12.,22.))+.26*blot(local+vec2(0.,17.),vec2(17.,16.));
         for(int i=0;i<4;i++){
           vec2 offset=local-paws[i].xy+vec2(0.,1.5);
           float press=1.-smoothstep(4.,8.,paws[i].z);
           a+=.29*blot(offset,vec2(6.7,8.))+.62*press*blot(offset,vec2(4.,5.3));
         }
-        gl_FragColor=vec4(.054,.022,.018,min(.88,a));
+        #ifdef GIANT
+          float mist=smoothstep(63.,154.,distance(cameraPosition,world));
+          gl_FragColor=vec4(.36,.34,.40,min(.55,a*.55)*(1.-mist));
+        #else
+          gl_FragColor=vec4(.054,.022,.018,min(.88,a));
+        #endif
       }`,
   });
   // Two receivers in one draw. Clip at the carpet boundary so the
@@ -210,7 +224,15 @@ function feedingRoute(route) {
 }
 
 export function createCat(bytes, startNearBowl = false) {
-  const { geometry, header, walk } = unpack(bytes);
+  const model = unpack(bytes);
+  const cat = makePet(model, startNearBowl, false);
+  cat.makeGiant = () => makePet(model, false, true);
+  return cat;
+}
+
+// Share the bind mesh and the Blender animation, but keep the skeleton,
+// clock and position independent from the cat going to its food bowl.
+function makePet({ geometry, header, walk }, startNearBowl, giant) {
   // Use Blender's waypoints with arc-length sampling, so a change of
   // direction doesn't affect the stride.
   const { path, length, stopAt } = feedingRoute(header.route);
@@ -229,15 +251,15 @@ export function createCat(bytes, startNearBowl = false) {
   const blink = { value: new T.Vector2() };
   const mat = new T.ShaderMaterial({
     side: T.DoubleSide,
-    defines: { BONES: pose.length },
+    defines: { BONES: pose.length, GIANT: giant },
     uniforms: { pose: { value: pose }, blink },
     vertexShader,
     fragmentShader,
   });
   const mesh = new T.Mesh(geometry, mat);
   mesh.name = "Мявс";
-  mesh.scale.setScalar(0.01);
-  mesh.add(contactShadow(paws));
+  mesh.scale.setScalar(giant ? 1 : 0.01);
+  mesh.add(contactShadow(paws, giant));
 
   let distance = startNearBowl ? stopAt - 1.72 : 0,
     clock = 0,
@@ -372,6 +394,43 @@ export function createCat(bytes, startNearBowl = false) {
         )
         .intersectsSphere(bounds);
 
+    if (!visible) return wasVisible || previousFood !== food.value;
+    path.getPointAt(((distance + 0.41) % length) / length, ahead);
+    return animate(dt, camera?.position, tracking, pace, crouch, dip);
+  }
+
+  function giantStep(dt, x, y, elapsed, heading, { keys, repeat, fps }) {
+    // The second Blender camera is at the origin of this path. Keep the
+    // orbit centred on the observer, with continuous steps across laps.
+    const end = keys.length - 1,
+      span = end - repeat;
+    const frame = elapsed * fps;
+    const laps = max(0, Math.floor((frame - repeat) / span));
+    const at = frame - laps * span;
+    const i = Math.floor(at),
+      f = at - i;
+    const value = (k) => keys[i][k] + (keys[i + 1][k] - keys[i][k]) * f;
+    const px = value(0),
+      py = value(1);
+    mesh.position.set(
+      x + px * cos(heading) + py * sin(heading),
+      y + py * cos(heading) - px * sin(heading),
+      0,
+    );
+    const angle = (mesh.rotation.z = value(2) - heading);
+    clock += dt * 0.67;
+    distance = (value(3) + laps * (keys[end][3] - keys[repeat][3])) * 0.01;
+    const pos = mesh.position;
+    forward.set(sin(angle), -cos(angle), 0);
+    ahead.copy(pos).addScaledVector(forward, 24);
+    target.copy(pos).addScaledVector(forward, 13);
+    cameraPoint.set(x, y, 1.52);
+    return animate(dt, cameraPoint, false, 1, 0, 0);
+  }
+
+  function animate(dt, cam, tracking, pace, crouch, dip) {
+    const pos = mesh.position,
+      angle = mesh.rotation.z;
     // Sample the armature only while it can be seen. Rest when the cat
     // slows down, with the head still tipped up towards the observer.
     const phase = (((distance * 100) / header.stride) % 1) * header.samples;
@@ -385,7 +444,6 @@ export function createCat(bytes, startNearBowl = false) {
     const shut = 1 - smoothstep(Math.abs(clock - nextBlink), 0.012, 0.118);
     const wink = 1 - smoothstep(Math.abs(watching - 1.55), 0.124, 0.258);
     blink.value.set(max(shut, dip * 0.85), max(shut, wink, dip * 0.85));
-    if (!visible) return wasVisible || previousFood !== food.value;
     for (let i = 0; i < pose.length; i++) {
       const e = pose[i].elements;
       for (let j = 0; j < 16; j++) {
@@ -398,13 +456,14 @@ export function createCat(bytes, startNearBowl = false) {
 
     // Follow the viewer with a small head turn. Ease in and out at the
     // edge of the cat's field of vision rather than snapping at +/- pi.
-    path.getPointAt(((distance + 0.41) % length) / length, ahead);
-    const cam = camera?.position;
+
     const dx = cam ? cam.x - target.x : -0.7,
       dy = cam ? cam.y - target.y : -2.95;
     const d = hypot(dx, dy);
     const facing = (dx * forward.x + dy * forward.y) / max(0.001, d);
-    const look = smoothstep(facing, -0.2, 0.72) * (1 - smoothstep(d, 3.8, 5.6));
+    const look = giant
+      ? 1
+      : smoothstep(facing, -0.2, 0.72) * (1 - smoothstep(d, 3.8, 5.6));
     const yaw = atan2(dx, -dy) - angle;
     const bend = atan2(ahead.x - pos.x, pos.y - ahead.y) - angle;
     const damp = dt ? 1 - Math.exp(-dt * 5) : 1;
@@ -415,10 +474,12 @@ export function createCat(bytes, startNearBowl = false) {
         gaze) *
       damp;
     lift +=
-      ((tracking
-        ? 0.034
-        : 0.063 +
-          look * clamp(atan2((cam?.z ?? 1.4) - 0.33, d) * 0.78, 0, 0.49)) -
+      ((giant
+        ? -clamp(atan2(32, d), 0, 0.53)
+        : tracking
+          ? 0.034
+          : 0.063 +
+            look * clamp(atan2((cam?.z ?? 1.4) - 0.33, d) * 0.78, 0, 0.49)) -
         lift) *
       damp;
     pivot.fromArray(header.head).applyMatrix4(pose[1]);
@@ -467,6 +528,7 @@ export function createCat(bytes, startNearBowl = false) {
     }
     header.paws.forEach(([i, x, y, z], j) => {
       const foot = paws[j].set(x, y, z).applyMatrix4(pose[i]);
+      if (giant) return;
       const h = rugHeight(
         pos.x + 0.01 * (cos(angle) * foot.x - sin(angle) * foot.y),
         pos.y + 0.01 * (sin(angle) * foot.x + cos(angle) * foot.y),
@@ -475,6 +537,7 @@ export function createCat(bytes, startNearBowl = false) {
     });
     return true;
   }
+  if (giant) return { mesh, giantStep };
   update(0, null, false);
   return { mesh, update, followPose, food, refill };
 }

@@ -16,6 +16,8 @@ for path in [
     docs / "slava.bin",
     docs / "sergey.bin",
     docs / "backrooms.bin",
+    docs / "lift.bin",
+    docs / "goodbye.mp3",
     docs / "buryatia.mp3",
     docs / "svetlaya-polosa.mp3",
     docs / "handprint.mp3",
@@ -34,12 +36,14 @@ for expression in [
     '"art/" + name',
     '"kirill.bin?v=35"',
     '"room.bin?v=37"',
-    '"cat.bin?v=26"',
+    '"cat.bin?v=38"',
     '"valera.bin?v=37"',
     '"damir.bin?v=30"',
     '"slava.bin?v=35"',
     '"sergey.bin?v=23"',
-    '"backrooms.bin?v=29"',
+    '"backrooms.bin?v=38"',
+    '"lift.bin?v=38"',
+    '"goodbye.mp3"',
     '"buryatia.mp3"',
     '"svetlaya-polosa.mp3"',
     '"handprint.mp3?v=25"',
@@ -59,7 +63,7 @@ html = (
     (docs / "index.html")
     .read_text()
     .replace(
-        '<link rel="stylesheet" href="room.css?v=36" />', "<style>" + css + "</style>"
+        '<link rel="stylesheet" href="room.css?v=38" />', "<style>" + css + "</style>"
     )
 )
 code = (
@@ -70,7 +74,7 @@ code = (
     + js
 )
 html = html.replace(
-    '<script defer src="room.js?v=37"></script>', "<script>" + code + "</script>"
+    '<script defer src="room.js?v=38"></script>', "<script>" + code + "</script>"
 )
 (build / "Koresha-Room.html").write_text(
     html + "<!--" + (docs / "credits.txt").read_text() + "-->"

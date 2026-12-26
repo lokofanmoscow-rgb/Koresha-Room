@@ -992,3 +992,17 @@ progress {
 .backrooms .shade {
   background: radial-gradient(ellipse at 50% 49%, transparent 42%, #3b290b0a 76%, #2d21081e 105%);
 }
+.upper h1, .upper .mark {
+  color: #372f38;
+  text-shadow: 0 1px 5px #fffd;
+  filter: none;
+}
+.white .shade {
+  background: none;
+}
+.upper nav {
+  visibility: hidden;
+}
+.upper #stick {
+  bottom: var(--bottom);
+}

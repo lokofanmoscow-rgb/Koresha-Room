@@ -3,7 +3,9 @@ import {
   scanTime,
   duration as signalDuration,
 } from "./terminal.js";
-import { mazeSound, moveInMaze, mazeShader, seam } from "./backrooms.js";
+import { createLift } from "./lift.js";
+import { upperAudio, liftEffects } from "./upper-audio.js";
+import { mazeSound, mazeShader, seam } from "./backrooms.js";
 import * as T from "three";
 import { makeDrink, home, liquidVertex, drinkFragment } from "./drink.js";
 import { createCat, bowl } from "./cat.js";
@@ -29,6 +31,7 @@ camera.up.set(0, 0, 1);
 const catView = 56;
 let renderer,
   cat,
+  lift,
   catElapsed = 0,
   room,
   anim,
@@ -653,6 +656,7 @@ function pose(i) {
     clamp((360 / PI) * Math.atan(max(h, w / ratio)), 30, 115);
   // 0–4 are views of the shared room. Views 8–12 face the entrance, collection,
   // selected shelf, return door and main room after the return trip.
+  const trip = lift.trip;
   const poses = [
     thin
       ? [0.48, -2.61, 1.35, -0.084, -0.132, clamp(44.6 / ratio, 70, 103)]
@@ -847,6 +851,9 @@ function pose(i) {
     thin
       ? [0.67, -4.93, 1.76, 0, 0, fit(0.5, 0.59)]
       : [-0.26, -4.92, 1.67, 0, -0.047, fit(0.55, 1.21)],
+    [trip.x - 0.33, trip.y + 1.26, 1.52, PI + 0.072, -0.081, thin ? 104 : 96],
+    [trip.x, trip.y - 1.37, 1.52, 0, -0.038, thin ? 90 : 65],
+    [trip.x, trip.y + trip.end + 0.4, 1.52, 0, 0.235, thin ? 90 : 65],
   ];
   return poses[i];
 }
@@ -879,11 +886,26 @@ function showRooms(indices) {
   cabinet.pivot.visible = indices.includes(2);
   for (const leaf of shelves.leaves) leaf.pivot.visible = indices.includes(0);
 }
+const whiteBackground = new T.Color(0xffffff);
+function showFloor() {
+  const upper = active === 5 && lift.trip.upper;
+  rooms[5].visible = active === 5 && !upper;
+  scene.background = upper ? whiteBackground : null;
+  camera.far = upper ? 360 : active === 5 ? 80 : 20;
+  document.body.classList.toggle("upper", upper);
+  document.body.classList.toggle("white", !!lift.trip.white);
+}
 function switchRoom(index) {
-  if (active === 5 && index !== 5) mazeAudio?.stop(true);
+  if (active === 5) {
+    lift.hide();
+    upperMusic?.release();
+    effects?.stop();
+    mazeAudio?.stop(true);
+  }
   active = index;
   showRooms([index]);
-  camera.far = index === 5 ? 80 : 20;
+  if (index === 5) lift.update(0, x, y);
+  showFloor();
   document.body.classList.toggle("backrooms", index === 5);
   $("#returnToTape").hidden = index !== 5;
   const label = index === 5 ? "Музыка Закулисья и гул ламп" : "Музыка";
@@ -984,6 +1006,18 @@ function positionPortal() {
     handle = point;
     caption = text;
   }
+  if (active === 5 && lift.trip.callable && inReach(lift.button)) {
+    candidate(lift, lift.button, "Вызвать");
+    // Seen straight on, the switch can be just past the right edge of
+    // a narrow phone. Keep its prompt within reach at the edge of view.
+    if (!nearby && cos(yaw) < -0.5) {
+      const p = lift.button.clone().project(camera);
+      p.set(clamp(p.x, -0.74, 0.74), clamp(p.y, -0.47, 0.5), 0.5).unproject(
+        camera,
+      );
+      candidate(lift, p, "Вызвать");
+    }
+  }
   if (canFeed) candidate(bowl, bowl, "Насыпать корм");
   if (active === 6 && nearBed()) candidate(bed, bed, "Лечь");
   if (active === 6 && view !== 73 && view !== 74 && inReach(drink.handle))
@@ -1079,6 +1113,17 @@ function updateCabinet(unit, t) {
 }
 function useDoor(door) {
   if (crossing || seated || drinking || !door) return;
+  if (door === lift) {
+    if (active === 5 && lift.trip.callable && inReach(lift.button)) {
+      lift.trip.call();
+      if (mazeEnabled) {
+        upperMusic?.prepare();
+        effects?.call();
+      }
+      dirty = true;
+    }
+    return;
+  }
   if (door === bowl) {
     if (active === 0 && inReach(bowl)) cat.refill();
     return;
@@ -1227,12 +1272,13 @@ function walk(dt) {
   if (!right && !front) return;
   manual();
   const speed =
-    (dt * (active === 5 ? 2.12 : 1.65)) / max(1, hypot(right, front));
+    (dt * (active === 5 ? lift.trip.speed(y) : 1.65)) /
+    max(1, hypot(right, front));
   const dx = speed * (right * cos(yaw) + front * sin(yaw));
   const dy = speed * (front * cos(yaw) - right * sin(yaw));
   if (active === 5) {
-    [x, y] = moveInMaze(x, y, dx, dy, rooms[5].userData.walls);
-    if (y >= seam.y - 0.095) slip(4);
+    [x, y] = lift.trip.move(x, y, dx, dy, rooms[5].userData.walls);
+    if (!lift.trip.upper && y >= seam.y - 0.095) slip(4);
     z += (1.52 - z) * dt * 4;
     return;
   }
@@ -1551,6 +1597,43 @@ function computerFrame(t) {
   if (canvas.getAttribute("aria-label") !== description)
     canvas.setAttribute("aria-label", description);
 }
+function liftFrame(dt) {
+  const trip = lift.trip;
+  const soundBefore = trip.sound,
+    wasUpper = trip.upper,
+    wasWhite = trip.white,
+    moving = !!trip.ride;
+  const changing =
+    trip.calling || moving || (trip.upper && trip.exited && trip.wave < 9);
+  const ride = trip.tick(dt, position(), innerWidth < innerHeight);
+  if (ride) {
+    if (!moving) {
+      if (mazeEnabled && !trip.ride.down) upperMusic?.prepare();
+      resetControls();
+      manual();
+      if (mazeEnabled) effects?.ride();
+    }
+    setPose(ride);
+  }
+  if (trip.white) {
+    // Gently lift the view as the silhouette resolves, leaving the player
+    // free to look around as the giant circles.
+    if (
+      !drag &&
+      pitch < 0.22 &&
+      trip.white < 3.6 &&
+      !matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      pitch += Math.min(0.22 - pitch, 0.092 * dt);
+    dirty = true;
+  }
+  if (wasUpper !== trip.upper || !!wasWhite !== !!trip.white) showFloor();
+  if (soundBefore !== trip.sound) syncSound();
+  if (changing || dirty) {
+    lift.update(dt, x, y);
+    dirty = true;
+  }
+}
 function frame(t) {
   const elapsed = clamp((t - lastTime) / 1000, 0, 0.1);
   const dt = min(elapsed, 0.05);
@@ -1601,7 +1684,9 @@ function frame(t) {
         if (resting?.rising) leaveBed();
       }
     }
-    if (!crossing && !seated && !drinking && !resting) walk(dt);
+    if (!crossing && !seated && !drinking && !resting && !lift.trip.ride)
+      walk(dt);
+    if (active === 5) liftFrame(elapsed);
     if (dirty) draw();
   }
   requestAnimationFrame(frame);
@@ -1702,6 +1787,7 @@ $("#returnToTape").onclick = () => {
   modal.close();
   keys.clear();
   touchX = touchY = 0;
+  if (lift.trip.upper || lift.trip.ride) switchRoom(5);
   go(53, true);
 };
 const modeKey = "koresha.follow";
@@ -1762,15 +1848,12 @@ function pointsAtMiniatures(a, b) {
   return active === 1 && ray.ray.intersectsBox(miniatures);
 }
 function pick(a, b) {
-  if (
-    active === 5 ||
-    resting ||
-    seated ||
-    drinking ||
-    crossing ||
-    pointsAtMiniatures(a, b)
-  )
+  if (resting || seated || drinking || crossing || pointsAtMiniatures(a, b))
     return;
+  if (active === 5) {
+    if (ray.ray.distanceToPoint(lift.button) < 0.12) useDoor(lift);
+    return;
+  }
   const hit = ray.intersectObjects(
     scene.children.filter((m) => m.visible),
     true,
@@ -1954,7 +2037,15 @@ function pick(a, b) {
 let drag = null,
   tapped = false;
 canvas.onpointerdown = (e) => {
-  if ((resting && anim) || seated || drinking || drag || !room || crossing)
+  if (
+    (resting && anim) ||
+    seated ||
+    drinking ||
+    drag ||
+    !room ||
+    crossing ||
+    lift.trip.ride
+  )
     return;
   canvas.setPointerCapture(e.pointerId);
   drag = {
@@ -2067,7 +2158,7 @@ window.onblur = () => {
 };
 // The two sides of the taped wall have independent speaker settings.
 // Each page load starts with sound enabled, without persisting an old mute.
-let ctx, ambient, mazeAudio, timer;
+let ctx, ambient, mazeAudio, upperMusic, effects, timer;
 let roomEnabled = true;
 let mazeEnabled = true;
 let bar = 0;
@@ -2093,6 +2184,12 @@ function setupAudio() {
     ambient.gain.value = 0;
     ambient.connect(ctx.destination);
     ctx.onstatechange = updateAmbient;
+    effects = liftEffects(ctx);
+    upperMusic = upperAudio(ctx, "goodbye.mp3", () => {
+      mazeEnabled = false;
+      syncSound();
+      trackMessage("Не удалось загрузить музыку. Нажмите на динамик ещё раз.");
+    });
   } catch {
     // Audio may be disabled or unavailable. The rooms remain usable.
     sound.hidden = true;
@@ -2126,8 +2223,12 @@ function syncSound() {
   if (enabled && ctx.state !== "running") ctx.resume();
   updateAmbient();
   if (inside) {
-    if (enabled) labyrinthAudio().start();
-    else mazeAudio?.stop(false);
+    const channel = lift.trip.sound;
+    if (!enabled) effects?.stop();
+    if (enabled && channel === "maze") labyrinthAudio().start();
+    else mazeAudio?.stop(channel !== "maze");
+    if (enabled && channel === "goodbye") upperMusic.play();
+    else upperMusic.stop(channel !== "goodbye");
   }
 }
 // Some mobile browsers only unlock audio during a trusted interaction.
@@ -2193,6 +2294,7 @@ async function start() {
     maze,
     sixth,
     kitten,
+    liftData,
     ...textures
   ] = await Promise.all([
     prepareBook(art).then(done),
@@ -2201,9 +2303,10 @@ async function start() {
     geometryBytes("damir.bin?v=30"),
     geometryBytes("slava.bin?v=35"),
     geometryBytes("sergey.bin?v=23"),
-    geometryBytes("backrooms.bin?v=29"),
+    geometryBytes("backrooms.bin?v=38"),
     geometryBytes("kirill.bin?v=35"),
-    geometryBytes("cat.bin?v=26"),
+    geometryBytes("cat.bin?v=38"),
+    geometryBytes("lift.bin?v=38"),
     ...maps.map(async (name) => {
       const path = art(name);
       const t = await loader.loadAsync(
@@ -2225,7 +2328,13 @@ async function start() {
     rooms.push(decode(gunzipSync(bytes), local, index));
   });
   room = rooms[0];
-  scene.add(cat.mesh);
+  lift = createLift(
+    JSON.parse(new TextDecoder().decode(gunzipSync(liftData))),
+    cat.makeGiant(),
+    textures[9],
+    textures[maps.indexOf("pile.webp")],
+  );
+  scene.add(cat.mesh, lift.car, lift.giant);
   const routes = {
     ...roomRoutes,
     cat: [0, catView],
@@ -2289,11 +2398,25 @@ async function start() {
     "backrooms-return": [5, 53],
     "backrooms-hall": [5, 54],
     "backrooms-side": [5, 55],
+    "backrooms-lift": [5, 82],
+    numbered: [5, 83],
+    white: [5, 84],
   };
   const [index, initial] = Object.hasOwn(routes, requested)
     ? routes[requested]
     : roomRoutes.friends;
   setupAudio();
+  if (initial === 83 || initial === 84) {
+    lift.trip.upper = true;
+    lift.trip.open = 1;
+    lift.trip.exited = initial === 84;
+    if (initial === 84) {
+      lift.trip.wave = 9;
+      lift.trip.white = 1.5;
+    }
+    upperMusic?.prepare();
+    setPose(pose(initial));
+  }
   switchRoom(index);
   if (initial === 79) {
     shelves.open = true;

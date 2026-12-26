@@ -12,6 +12,7 @@ root = Path.cwd()
 sys.path.insert(0, str(root / "src"))
 from threshold import tape
 from salvage import furnish
+from lift import build_lift, LANDING_X, OPENING
 
 out = root / "build"
 out.mkdir(exist_ok=True)
@@ -188,11 +189,14 @@ for i in range(-10, 10):
 pose("Периметр")
 for a, b in [
     ((-X, 0), (-X, Y)),
-    ((-X, Y), (X, Y)),
+    ((-X, Y), (LANDING_X - OPENING, Y)),
+    ((LANDING_X + OPENING, Y), (X, Y)),
     ((X, Y), (X, 0)),
     ((X, 0), (-X, 0)),
 ]:
     surface("e0d487", a, b, 0, H)
+
+surface("e0d487", (LANDING_X - OPENING, Y), (LANDING_X + OPENING, Y), 2.36, H)
 
 pose("Обратная сторона")
 tape(grid, inside=True)
@@ -678,5 +682,8 @@ sc.camera = bpy.data.objects["Анфилада"]
 for area in bpy.context.screen.areas:
     if area.type == "VIEW_3D":
         area.spaces.active.region_3d.view_perspective = "CAMERA"
+# The cab travels between scenes and has its own moving lights.
+groups.clear()
+build_lift(root, sc, Y, groups, pose, box, rod, grid)
 bpy.ops.file.pack_all()
 bpy.ops.wm.save_as_mainfile(filepath=str(out / (sc.name + ".blend")), compress=True)

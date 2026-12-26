@@ -474,20 +474,35 @@ def tabby(p, u, v):
     return c
 
 
-oval((0, 0, 18.3), (13.1, 23.1, 12.5), tabby, body, m=86, n=52, e=0.9)
-oval((0, -13, 22.4), (12.3, 11.9, 10.6), tabby, body, m=42, n=27)
-# Cream ruff peeking out beneath the trim
-for j in range(13):
-    a = pi * (j - 6) / 14
-    oval(
-        (10.77 * sin(a), -15.31 - 5.01 * cos(a), 21 - 5.84 * cos(a)),
-        (2.12, 2.7, 4.23),
-        "ffdd9c" if j % 2 == 0 else "ffebbe",
-        body,
-        tilt=-a * 0.48,
-        m=15,
-        n=10,
-    )
+# Form the chest and shoulders as a single skin with the torso. The
+# breast recedes under the chin and supports the sides of the cloth.
+def chest_profile(x, z):
+    return abs(x / 12.35) ** 2.45 + abs((z - 19.5) / 11.9) ** 2.45
+
+
+def chest_center(z):
+    return -13.9 + 4.35 * smooth(19, 25, z)
+
+
+def torso(u, v):
+    lat = (v - 0.5) * (pi - 0.0004)
+    dx, dy, dz = sin(tau * u) * cos(lat), -cos(tau * u) * cos(lat), sin(lat)
+    # Intersect radial rays with a smooth union of the two rounded volumes.
+    lo, hi = 0, 34
+    for _ in range(17):
+        r = (lo + hi) / 2
+        x, y, z = r * dx, -6.5 + r * dy, 18.3 + r * dz
+        side = abs(x / 13.1) ** (2 / .9) + abs(y / 23.1) ** (2 / .9) + abs((z - 18.3) / 12.5) ** (2 / .9)
+        chest = chest_profile(x,z) + abs((y-chest_center(z))/12.75) ** 2.45
+        surface = min(side,chest) - max(.46 - abs(side-chest),0)**2 / (4*.46)
+        if surface > 1:
+            hi = r
+        else:
+            lo = r
+    return V((x,y,z))
+
+
+patch(104,64,torso,tabby,body)
 
 
 # Rounded, continuous shoulder-to-ankle sleeves. Rings deform with two
@@ -599,9 +614,14 @@ part("Лиловый слюнявчик • крой и кант")
 
 
 def cloth(x, z, off=0):
-    return V(
-        (x, -27.25 + 0.019 * x * x + 0.011 * (z - 17.5) ** 2 + 5.25 * smooth(19, 24, z) - off, z)
-    )
+    # Follow the same cross section at the shoulders. Let the bottom
+    # edge hang free instead of curving back towards the belly.
+    chest = chest_center(z) - 12.75 * max(0, 1-chest_profile(x,z)) ** (1/2.45)
+    panel = -27.25 + .019*x*x + .011*(z-17.5)**2 + 5.25*smooth(19,24,z)
+    fit = smooth(4.5, 10.5, abs(x)) * smooth(10, 15, z)
+    y = min(chest-.37, panel*(1-fit)+(chest-.53)*fit)
+    return V((x,y-off,z))
+
 
 
 def bib_edge(a):
