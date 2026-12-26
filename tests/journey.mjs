@@ -212,3 +212,52 @@ test("The actual maze colliders leave a route from the tape to the lift", () => 
   }
   assert.ok(Math.hypot(x - (trip.x - 0.992), y - (trip.y + 0.067)) < 1.38);
 });
+
+test("The east passage reaches the window but the glass is impassable", () => {
+  const bytes = asset("backrooms.bin");
+  const [nv, nq] = new Uint32Array(bytes.slice(0, 8).buffer);
+  const walls = new Float32Array(bytes.slice(8 + nv * 26 + nq * 6).buffer);
+  const trip = new Journey(level);
+  let x = seam.x - level.x,
+    y = seam.y - 1.24;
+  for (let i = 0; i < 293; i++)
+    [x, y] = trip.move(x, y, 0, -(26.1 - 1.24) / 293, walls);
+  for (let i = 0; i < 172; i++) [x, y] = trip.move(x, y, -0.0825, 0, walls);
+  assert.ok(Math.abs(y - (seam.y - 26.1)) < 0.001);
+  assert.ok(Math.abs(x - (seam.x - 23.94)) < 0.0001);
+  for (let i = 0; i < 12; i++) {
+    [x, y] = trip.move(x, y, -0.06, 0.05, walls);
+    assert.ok(x >= seam.x - 23.94 - 0.0001);
+  }
+  assert.ok(Math.abs(y - (seam.y - 25.5)) < 0.001);
+  for (let i = 0; i < 8; i++) [x, y] = trip.move(x, y, 0, 0.05, walls);
+  assert.ok(Math.abs(y - (seam.y - 25.1)) < 0.001);
+  assert.ok(Math.abs(x - (seam.x - 23.8)) < 0.001);
+});
+
+test("The three panes overlook a separate street below the canopy", () => {
+  const bytes = asset("backrooms.bin");
+  const [nv] = new Uint32Array(bytes.slice(0, 4).buffer);
+  // Delta-coded positions in half millimetres, then normals, UVs and tint.
+  const xyz = new Int32Array(bytes.buffer, bytes.byteOffset + 8, 3 * nv);
+  const layers = bytes.subarray(8 + 22 * nv, 8 + 23 * nv);
+  let x = 0,
+    z = 0,
+    panes = 0,
+    road = 0,
+    crowns = -Infinity;
+  for (let i = 0; i < nv; i++) {
+    x += xyz[i];
+    z += xyz[i + 2 * nv];
+    if (layers[i] === 109) {
+      panes++;
+      assert.ok(x / 2000 >= 24 && x / 2000 < 24.03);
+      assert.ok(z / 2000 > 0.9 && z / 2000 < 2.14);
+    }
+    if (layers[i] === 110) crowns = Math.max(crowns, z / 2000);
+    if (layers[i] === 106 && x > 24 * 2000 && z === -10480 * 2) road++;
+  }
+  assert.equal(panes, 12);
+  assert.ok(crowns < 1.52 && crowns > -10.48);
+  assert.ok(road > 100);
+});

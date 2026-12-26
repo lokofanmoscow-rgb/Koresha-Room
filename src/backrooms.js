@@ -1,15 +1,34 @@
 // Both meshes face the same way. The yellow side begins at the far wall of
 // the fifth room, and is only drawn when the player's eyes have crossed it.
 export const seam = { x: 1.36, y: -26.55, half: 0.53 };
+// Keep the lens just in front of the flush window. Blend back to normal
+// clearance past the jambs so strafing can never catch the player there.
+export const eastWindow = {
+  x: 24,
+  y: 26.1,
+  z: 1.52,
+  half: 0.62,
+  clearance: 0.06,
+};
 export function moveInMaze(x, y, dx, dy, walls) {
   // Resolve each axis independently to slide around pilasters and furniture.
   // Max walk step is 0.11 m. All solid walls are at least 0.6 m thick.
   let u = seam.x - x,
     v = seam.y - y;
   const radius = 0.2;
+  const eastLimit = (b) => {
+    const past = Math.abs(b - eastWindow.y) - eastWindow.half;
+    return (
+      eastWindow.x -
+      radius +
+      (radius - eastWindow.clearance) *
+        (1 - Math.min(1, Math.max(0, past / 0.3)))
+    );
+  };
   const free = (a, b) => {
     if (
-      Math.abs(a) > 24 - radius ||
+      a < -24 + radius ||
+      a > eastLimit(b) ||
       b > 52.8 - radius ||
       (b < radius && Math.abs(a) > seam.half)
     )
@@ -25,8 +44,13 @@ export function moveInMaze(x, y, dx, dy, walls) {
     }
     return true;
   };
-  if (free(u - dx, v)) u -= dx;
-  if (free(u, v - dy)) v -= dy;
+  const forward = Math.min(eastLimit(v), u - dx);
+  if (free(forward, v)) u = forward;
+  const along = Math.min(eastLimit(v - dy), u);
+  if (free(along, v - dy)) {
+    u = along;
+    v -= dy;
+  }
   return [seam.x - u, seam.y - v];
 }
 

@@ -5,8 +5,9 @@ import {
 } from "./terminal.js";
 import { createLift } from "./lift.js";
 import { upperAudio, liftEffects } from "./upper-audio.js";
-import { mazeSound, mazeShader, seam } from "./backrooms.js";
+import { mazeSound, mazeShader, seam, eastWindow } from "./backrooms.js";
 import * as T from "three";
+import { aperture, exterior, streetShader, makeGlow } from "./red-window.js";
 import { makeDrink, home, liquidVertex, drinkFragment } from "./drink.js";
 import { createCat, bowl } from "./cat.js";
 import { miniatureFragment } from "./miniature.js";
@@ -98,6 +99,7 @@ const maps = [
   "myavs.png",
   "note.png",
   "expectation.jpg",
+  "twig.png",
   ...new Set(galleries.flat().map((name) => name + ".jpg")),
 ];
 const vertexShader = `
@@ -539,6 +541,7 @@ function decode(bytes, textures, index) {
     92: "note.png",
   };
   function imageFor(k) {
+    if (maze && k === 110) return byName("twig.png");
     if (maze)
       return byName(
         k === 52 ? "flock.webp" : k === 54 ? "baffle.webp" : "pile.webp",
@@ -557,18 +560,23 @@ function decode(bytes, textures, index) {
       k = layer[j];
     if (k !== prev) {
       geometry.addGroup(i * 6, 0, materials.length);
+      const glass = k === 68 || k === 85 || k === 98 || (maze && k === 109);
       materials.push(
         new T.ShaderMaterial({
           vertexShader,
-          fragmentShader: maze ? mazeShader : fragmentShader,
+          fragmentShader: maze
+            ? exterior.includes(k)
+              ? streetShader
+              : mazeShader
+            : fragmentShader,
           defines:
             index === 6 && k === 19
               ? { K: k, KIRILL_TABLE: 1 }
               : index === 0 && k === 1
                 ? { K: k, SHELF_WOOD: 1 }
                 : { K: k },
-          transparent: k === 68 || k === 85 || k === 98,
-          depthWrite: k !== 68 && k !== 85 && k !== 98,
+          transparent: glass,
+          depthWrite: !glass,
           side: maze && k >= 52 && k <= 55 ? T.FrontSide : T.DoubleSide,
           uniforms: {
             food: cat.food,
@@ -650,6 +658,13 @@ function decode(bytes, textures, index) {
     pairs.visible = false;
     shelves.pairs = pairs;
     mesh.add(pairs);
+  }
+  if (maze) {
+    const night = new T.Mesh(extract(exterior), materials);
+    const opening = new T.Vector3(eastWindow.x, eastWindow.y, eastWindow.z);
+    night.geometry.boundingSphere = new T.Sphere(opening, 1.01);
+    night.raycast = () => {};
+    mesh.add(night);
   }
   if (doors[index]) attachLeaf(doors[index], [22, 23]);
   if (index === 2) {
@@ -890,6 +905,23 @@ function pose(i) {
       max(fit(0.78, 0.537), clamp(65 + 8200 / innerHeight, 74, 90)),
     ],
     [0.74, -4.595, 1.332, -0.128, -0.136, fit(0.537, 0.43)],
+    // From the passage, then against the large pane looking down.
+    [
+      aperture.x + (thin ? 1 : 0.86),
+      aperture.y,
+      aperture.z,
+      -PI / 2,
+      0,
+      fit(1.02, 0.755),
+    ],
+    [
+      aperture.x + eastWindow.clearance,
+      aperture.y + 0.215,
+      aperture.z,
+      -PI / 2,
+      -0.415,
+      thin ? 106 : 87,
+    ],
   ];
   return poses[i];
 }
@@ -1490,6 +1522,7 @@ function positionVinyl(disc) {
   button.style.transform = "translate(" + u + "px," + w + "px)";
   vinyl.prepare();
 }
+let glow;
 function draw() {
   camera.position.set(x, y, z);
   camera.lookAt(
@@ -1507,6 +1540,14 @@ function draw() {
   camera.fov = fov;
   camera.updateProjectionMatrix();
   renderer.render(scene, camera);
+  if (rooms[5].visible) {
+    const distance = camera.position.distanceTo(aperture);
+    // Skip the extra pass when looking away from the aperture.
+    if (distance < 4.5 && sin(yaw) < 0.45) {
+      glow ??= makeGlow();
+      glow(renderer, distance, 1 - T.MathUtils.smoothstep(sin(yaw), 0, 0.45));
+    }
+  }
   if (seated && seated.signal !== null && seated.stand === null) {
     // At the seat the monitor faces the camera squarely. Composite the very
     // same canvas over its projected corners, leaving the room GPU-idle.
@@ -2362,7 +2403,7 @@ async function start() {
     geometryBytes("damir.bin?v=30"),
     geometryBytes("slava.bin?v=35"),
     geometryBytes("sergey.bin?v=23"),
-    geometryBytes("backrooms.bin?v=38"),
+    geometryBytes("backrooms.bin?v=42"),
     geometryBytes("kirill.bin?v=35"),
     geometryBytes("cat.bin?v=38"),
     geometryBytes("lift.bin?v=39"),
@@ -2458,6 +2499,8 @@ async function start() {
     "backrooms-hall": [5, 54],
     "backrooms-side": [5, 55],
     "backrooms-lift": [5, 82],
+    "backrooms-window": [5, 87],
+    "backrooms-city": [5, 88],
     numbered: [5, 83],
     white: [5, 84],
     madara: [1, 85],

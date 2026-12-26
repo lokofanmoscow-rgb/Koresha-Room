@@ -10,6 +10,7 @@ import sys
 
 root = Path.cwd()
 sys.path.insert(0, str(root / "src"))
+import red_window as street
 from threshold import tape
 from salvage import furnish
 from lift import build_lift, LANDING_X, OPENING
@@ -191,11 +192,18 @@ for a, b in [
     ((-X, 0), (-X, Y)),
     ((-X, Y), (LANDING_X - OPENING, Y)),
     ((LANDING_X + OPENING, Y), (X, Y)),
-    ((X, Y), (X, 0)),
+    ((X, Y), (X, street.Y + street.HALF)),
+    ((X, street.Y - street.HALF), (X, 0)),
     ((X, 0), (-X, 0)),
 ]:
     surface("e0d487", a, b, 0, H)
 
+# The solid map boundary is unchanged. Only the paper and wall behind
+# the glass are cut away, with a continuous sill and lintel.
+assert street.X == X
+jambs = (X, street.Y + street.HALF), (X, street.Y - street.HALF)
+surface("e0d487", *jambs, 0, street.Z - street.HALF)
+surface("e0d487", *jambs, street.Z + street.HALF, H)
 surface("e0d487", (LANDING_X - OPENING, Y), (LANDING_X + OPENING, Y), 2.36, H)
 
 pose("Обратная сторона")
@@ -401,6 +409,8 @@ for ix in range(-13, 14):
         # Leave dark bays beyond the atrium and beside the eastern hall.
         if (x > 7 and 32 < y < 43) or (-4 < x < 6 and 14 < y < 18):
             intensity = 0
+        if x > 19.5 and abs(y - street.Y) < 3.2:
+            intensity = 0
         ceiling_panel(x, y, intensity)
 # A single run of crosswise lights, with two banks out of service.
 for i in range(22):
@@ -597,10 +607,16 @@ print(
     "colliders",
     flush=True,
 )
-with open(out / "mesh.bin", "wb") as f:
-    np.array([count, sum(map(len, faces))], dtype="i").tofile(f)
-    np.concatenate(verts).tofile(f)
-    np.concatenate(faces).tofile(f)
+
+
+def write_mesh():
+    with open(out / "mesh.bin", "wb") as f:
+        np.array([count, sum(map(len, faces))], dtype="i").tofile(f)
+        np.concatenate(verts).tofile(f)
+        np.concatenate(faces).tofile(f)
+
+
+write_mesh()
 np.asarray(lights, dtype="<f4").tofile(out / "panels.bin")
 np.asarray(blockers, dtype="<f4").tofile(out / "walls.bin")
 
@@ -611,6 +627,7 @@ if "--bake" in sys.argv:
 
     subprocess.run([str(out / "bake")], check=True)
     colors = np.fromfile(out / "light.bin", "<f4").reshape(count, 3)
+    street.spill(np.concatenate(verts), colors)
     sc["Браузерный свет"] = True
     sc.view_settings.look = "None"
     sc.view_settings.view_transform = "Standard"
@@ -667,6 +684,7 @@ for x, y, z, power, width, length in lights:
     obj.location = (x, y, z)
     sc.collection.objects.link(obj)
 for name, center, target in [
+    ("Красное окно", (X - 0.86, street.Y, street.Z), (X, street.Y, street.Z)),
     ("Боковой проход", (11.06, 25.38, 1.53), (11.52, 39, 1.53)),
     ("Анфилада", (13.2, 10.4, 1.52), (13.2, 21, 1.52)),
     ("Вход", (0, 0.36, 1.52), (0, 6.5, 1.3)),
@@ -674,6 +692,8 @@ for name, center, target in [
     cam = bpy.data.objects.new(name, bpy.data.cameras.new(name))
     cam.location = center
     cam.data.lens = 16.8 if name == "Анфилада" else 19
+    if name == "Красное окно":
+        cam.data.lens = 11
     cam.rotation_euler = (
         (Vector(target) - Vector(center)).to_track_quat("-Z", "Y").to_euler()
     )
@@ -682,6 +702,21 @@ sc.camera = bpy.data.objects["Анфилада"]
 for area in bpy.context.screen.areas:
     if area.type == "VIEW_3D":
         area.spaces.active.region_3d.view_perspective = "CAMERA"
+# Do not integrate the distant skyline into the fluorescent light solve.
+# The exterior has its own baked RGB and physical lights in the .blend.
+inside = count
+for batch in street.build(sc):
+    idx = np.arange(len(batch), dtype="i").reshape(-1, 4)[:, [0, 1, 3, 2]]
+    verts.append(batch)
+    faces.append(idx + count)
+    count += len(batch)
+print("Exterior", count - inside, "vertices", flush=True)
+write_mesh()
+if "--bake" in sys.argv:
+    with open(out / "light.bin", "wb") as f:
+        colors.tofile(f)
+        np.ones((count - inside, 3), dtype="<f4").tofile(f)
+
 # The cab travels between scenes and has its own moving lights.
 groups.clear()
 build_lift(root, sc, Y, groups, pose, box, rod, grid)
