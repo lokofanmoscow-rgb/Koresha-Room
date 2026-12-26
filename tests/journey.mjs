@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "fflate";
 import { Journey } from "../src/journey.js";
+import { createLift } from "../src/lift.js";
 import { createCat } from "../src/cat.js";
 import { seam } from "../src/backrooms.js";
 const asset = (name) =>
@@ -47,20 +48,57 @@ for (const fps of [20, 30, 60]) {
     assert.ok(trip.end > 170);
     for (let i = 0; i < fps * 55; i++) {
       const y = step(1);
-      if (y < trip.end) assert.equal(trip.white, 0);
-      if (trip.white) break;
+      if (y < trip.end) assert.equal(trip.outside, false);
+      if (trip.outside) break;
     }
-    assert.ok(trip.white);
+    assert.ok(trip.outside);
+    // Walk beyond the draw distance of the interior, then come back.
+    for (let i = 0; i < fps * 10; i++) step(1);
+    assert.ok(step() > trip.end + 50);
+    const encounter = trip.encounter;
+    assert.ok(encounter >= 10);
+    for (let i = 0; i < fps * 11 && trip.outside; i++) step(-1);
+    assert.ok(!trip.outside);
+    for (let i = 0; i < fps / 4; i++) step(-1);
+    assert.ok(step() < trip.end);
     assert.equal(trip.swing(level.count - 1), 1);
     assert.equal(trip.sound, "goodbye");
-    // Crossing the old taped-wall coordinates on this floor must be harmless.
-    assert.ok(trip.y + trip.end > seam.y);
-    trip.reset();
+    // A second visit must not replay the approach or close the doors.
+    for (let i = 0; i < fps; i++) step(1);
+    assert.ok(trip.outside && trip.encounter > encounter);
+    assert.equal(trip.wave, 9);
+    for (let i = 0; i < fps * 55 && !trip.ride; i++) step(-1);
+    assert.ok(trip.ride?.down);
+    assert.equal(trip.encounter, 0);
+    for (let i = 0; i < fps * 6; i++) step();
     assert.equal(trip.sound, "maze");
-    assert.equal(trip.white, 0);
+    assert.ok(!trip.upper && !trip.outside);
+    trip.reset();
     assert.ok(trip.callable);
   });
 }
+
+test("The last doorway allows off-centre reentry and blocks the wall and open leaf", () => {
+  const trip = new Journey(level);
+  trip.upper = trip.exited = true;
+  trip.open = 1;
+  trip.wave = 9;
+  const end = trip.y + trip.end;
+  const walk = (x, y, dx, dy) => trip.move(trip.x + x, end + y, dx, dy, []);
+  for (const offset of [-2, 2]) {
+    const [x, y] = walk(offset, 0.28, 0, -0.1);
+    assert.ok(y > end + 0.2 && Math.abs(x - trip.x - offset) < 1e-6);
+  }
+  assert.ok(walk(-0.95, 0.7, 0.2, 0)[0] <= trip.x - 0.88);
+  for (const offset of [-0.9, 0.9]) {
+    let x = trip.x + offset,
+      y = end + 4;
+    for (let i = 0; i < 50; i++) [x, y] = trip.move(x, y, 0, -0.1, []);
+    assert.ok(y < end - 0.9 && Math.abs(x - trip.x) < 0.276);
+  }
+  // Walking sideways away from the door is unrestricted.
+  assert.ok(walk(100, 50, 0.3, 0)[0] > trip.x + 100);
+});
 
 test("A second ride is armed only by stepping out, then coming back", () => {
   const { step, trip } = arrive(30);
@@ -73,22 +111,79 @@ test("A second ride is armed only by stepping out, then coming back", () => {
   assert.equal(trip.open, 1);
 });
 
-test("The giant shares the exact Blender mesh and loops smoothly around a moving observer", () => {
+test("The giant uses the same Blender mesh and walks relative to the last door", () => {
   const cat = createCat(asset("cat.bin"));
   const giant = cat.makeGiant();
   assert.equal(cat.mesh.geometry, giant.mesh.geometry);
   assert.equal(giant.mesh.scale.x / cat.mesh.scale.x, 100);
+  const trip = new Journey(level);
+  const end = trip.y + trip.end;
+  const { keys, repeat, fps } = level.orbit;
+  const [cx, cy] = keys[repeat];
   let last;
   for (let n = 0; n < 60 * 90; n++) {
-    const x = 8 * Math.sin(n / 251),
-      y = 100 + n * 0.05;
-    giant.giantStep(1 / 60, x, y, n / 60, 0, level.orbit);
+    trip.encounter = n / 60;
+    giant.giantStep(1 / 60, trip.x, end, trip, level.orbit);
     const p = giant.mesh.position;
-    if (n === 0) assert.ok(p.y - y > 180);
-    if (n >= 540) assert.ok(Math.abs(Math.hypot(p.x - x, p.y - y) - 78) < 0.01);
+    if (n === 0) assert.ok(p.y - end > 180);
+    assert.ok(p.y >= end + 48.9);
+    if (trip.encounter * fps >= repeat)
+      assert.ok(
+        Math.abs(Math.hypot(p.x - trip.x - cx, p.y - end - cy - 37) - 37) <
+          0.01,
+      );
     if (last) assert.ok(last.distanceTo(p) < 0.44);
     last = p.clone();
   }
+  const far = giant.pawDistance(trip.x, end);
+  giant.giantStep(0, last.x, last.y, trip, level.orbit);
+  assert.ok(giant.mesh.position.equals(last));
+  assert.ok(giant.pawDistance(last.x, last.y) < far);
+});
+
+test("The exit stays visible from afar and the giant yields at close range", (t) => {
+  // The headless test only needs the lift indicator and number atlas to
+  // accept drawing commands. The meshes and animation are the live ones.
+  const context = { fillRect() {}, fillText() {} };
+  globalThis.document = {
+    createElement: () => ({ getContext: () => context }),
+  };
+  t.after(() => {
+    delete globalThis.document;
+  });
+  const giant = createCat(asset("cat.bin")).makeGiant();
+  const lift = createLift(level, giant);
+  const { trip } = lift;
+  trip.upper = trip.exited = trip.outside = true;
+  trip.open = 1;
+  trip.wave = 9;
+  trip.encounter = 1.5;
+  const end = trip.y + trip.end;
+  const x = trip.x;
+  lift.update(0, x, end + 500);
+  assert.ok(lift.car.visible);
+  for (const name of ["jamb", "leaf"]) {
+    const mesh = lift.car.getObjectByName(name);
+    assert.ok(mesh.visible && mesh.count > 0);
+    assert.equal(
+      mesh.material.uniforms.firstVisible.value + mesh.count,
+      level.count,
+    );
+  }
+  let y = end + 0.4;
+  function walk(dir) {
+    const dt = 0.05;
+    [, y] = lift.move(x, y, 0, dir * dt * trip.speed(y), []);
+    trip.tick(dt, [x, y], false, lift.pace(x, y));
+    lift.update(dt, x, y);
+  }
+  for (let i = 0; i < 205; i++) walk(1);
+  assert.ok(y > end + 30);
+  assert.ok(giant.pawDistance(x, y) >= 6.7 && giant.pawDistance(x, y) < 8);
+  assert.equal(lift.pace(x, y), 0);
+  for (let i = 0; i < 205 && trip.outside; i++) walk(-1);
+  assert.ok(!trip.outside && trip.encounter > 0 && lift.car.visible);
+  assert.equal(lift.pace(x, y), 1);
 });
 
 test("The actual maze colliders leave a route from the tape to the lift", () => {

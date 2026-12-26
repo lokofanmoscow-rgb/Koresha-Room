@@ -893,7 +893,7 @@ function showFloor() {
   scene.background = upper ? whiteBackground : null;
   camera.far = upper ? 360 : active === 5 ? 80 : 20;
   document.body.classList.toggle("upper", upper);
-  document.body.classList.toggle("white", !!lift.trip.white);
+  document.body.classList.toggle("white", lift.trip.outside);
 }
 function switchRoom(index) {
   if (active === 5) {
@@ -1277,7 +1277,7 @@ function walk(dt) {
   const dx = speed * (right * cos(yaw) + front * sin(yaw));
   const dy = speed * (front * cos(yaw) - right * sin(yaw));
   if (active === 5) {
-    [x, y] = lift.trip.move(x, y, dx, dy, rooms[5].userData.walls);
+    [x, y] = lift.move(x, y, dx, dy, rooms[5].userData.walls);
     if (!lift.trip.upper && y >= seam.y - 0.095) slip(4);
     z += (1.52 - z) * dt * 4;
     return;
@@ -1455,6 +1455,13 @@ function draw() {
     y + cos(yaw) * cos(pitch),
     z + sin(pitch),
   );
+  if (active === 5 && lift.trip.outside) {
+    // Retain a line of sight to the doorway even after a very long walk.
+    camera.far = Math.max(
+      360,
+      Math.hypot(x - lift.trip.x, y - lift.trip.y - lift.trip.end) + 55,
+    );
+  }
   camera.fov = fov;
   camera.updateProjectionMatrix();
   renderer.render(scene, camera);
@@ -1601,11 +1608,16 @@ function liftFrame(dt) {
   const trip = lift.trip;
   const soundBefore = trip.sound,
     wasUpper = trip.upper,
-    wasWhite = trip.white,
+    wasOutside = trip.outside,
     moving = !!trip.ride;
   const changing =
     trip.calling || moving || (trip.upper && trip.exited && trip.wave < 9);
-  const ride = trip.tick(dt, position(), innerWidth < innerHeight);
+  const ride = trip.tick(
+    dt,
+    position(),
+    innerWidth < innerHeight,
+    lift.pace(x, y),
+  );
   if (ride) {
     if (!moving) {
       if (mazeEnabled && !trip.ride.down) upperMusic?.prepare();
@@ -1615,19 +1627,20 @@ function liftFrame(dt) {
     }
     setPose(ride);
   }
-  if (trip.white) {
+  if (trip.encounter && y > trip.y + trip.end - 35) {
     // Gently lift the view as the silhouette resolves, leaving the player
     // free to look around as the giant circles.
     if (
       !drag &&
       pitch < 0.22 &&
-      trip.white < 3.6 &&
+      trip.outside &&
+      trip.encounter < 3.6 &&
       !matchMedia("(prefers-reduced-motion: reduce)").matches
     )
       pitch += Math.min(0.22 - pitch, 0.092 * dt);
     dirty = true;
   }
-  if (wasUpper !== trip.upper || !!wasWhite !== !!trip.white) showFloor();
+  if (wasUpper !== trip.upper || wasOutside !== trip.outside) showFloor();
   if (soundBefore !== trip.sound) syncSound();
   if (changing || dirty) {
     lift.update(dt, x, y);
@@ -2306,7 +2319,7 @@ async function start() {
     geometryBytes("backrooms.bin?v=38"),
     geometryBytes("kirill.bin?v=35"),
     geometryBytes("cat.bin?v=38"),
-    geometryBytes("lift.bin?v=38"),
+    geometryBytes("lift.bin?v=39"),
     ...maps.map(async (name) => {
       const path = art(name);
       const t = await loader.loadAsync(
@@ -2412,7 +2425,8 @@ async function start() {
     lift.trip.exited = initial === 84;
     if (initial === 84) {
       lift.trip.wave = 9;
-      lift.trip.white = 1.5;
+      lift.trip.outside = true;
+      lift.trip.encounter = 1.5;
     }
     upperMusic?.prepare();
     setPose(pose(initial));

@@ -25,8 +25,8 @@ export class Journey {
     this.exited = false;
     this.ride = null;
     this.wave = 0;
-    this.white = 0;
-    this.heading = 0;
+    this.outside = false;
+    this.encounter = 0;
   }
   get callable() {
     return !this.upper && !this.calling && !this.ride && !this.open;
@@ -52,15 +52,31 @@ export class Journey {
   }
   speed(y) {
     if (!this.upper) return 2.12;
-    if (this.white) return 4.5;
     const v = y - this.y;
+    // Slow down near the sill for precise entry with a touch joystick.
+    if (v > this.end) return 2.12 + 4.38 * ease((v - this.end) / 5);
     return 2.12 + 2.6 * ease((v - this.start) / 7) * ease((this.end - v) / 7);
   }
   move(x, y, dx, dy, walls) {
     if (this.ride) return [x, y];
     const u = x - this.x,
       v = y - this.y;
-    if (this.white) return [x + dx, y + dy];
+    if (this.upper && v > this.end + 0.12) {
+      // The last leaf opens into the white space, on the left as seen
+      // from the lift. The knob must also be clear on the way back in.
+      const distance = v - this.end;
+      let a = u + dx,
+        b = distance + dy;
+      if (dy < 0 && distance < 3 && distance > 1.24 && abs(u) < 1.12)
+        a -= clamp(a, -1, 1) * min(1, -dy * 1.35);
+      if (b < 1.24 && a > -0.88 && a < -0.276) {
+        if (u <= -0.88) a = -0.88;
+        else if (u >= -0.276) a = -0.276;
+        else b = 1.24;
+      }
+      if (a < -0.276 || a > 0.355) b = max(0.28, b);
+      return [this.x + a, this.y + this.end + b];
+    }
     if (
       !this.upper &&
       (this.open < 1 || (v >= 0.2 && (v + dy >= 0.2 || abs(u + dx) > 0.5)))
@@ -92,7 +108,7 @@ export class Journey {
   }
   // Only take over the view after both feet are in the car. Switch
   // scenery while the two leaves are fully closed.
-  tick(dt, pose, portrait = false) {
+  tick(dt, pose, portrait = false, pace = 1) {
     const v = pose[1] - this.y;
     if (this.calling) {
       this.time += dt;
@@ -101,9 +117,10 @@ export class Journey {
     }
     if (!this.ride && this.open === 1) {
       if (v > 0.08) this.exited = true;
-      if (v < -0.8 && this.exited && !this.white) {
+      if (v < -0.8 && this.exited) {
         this.ride = { from: pose, down: this.upper };
         this.exited = false;
+        this.encounter = 0;
         this.time = 0;
       }
     }
@@ -132,8 +149,10 @@ export class Journey {
     }
     if (this.upper && this.exited) {
       this.wave = min(9, this.wave + dt);
-      if (!this.white) this.heading = pose[3];
-      if (this.white || v > this.end + 0.12) this.white += dt;
+      // Crossing the last sill in either direction never resets the
+      // doors, the soundtrack or the giant's walk. Only the lift does.
+      this.outside = v > this.end + 0.12;
+      if (this.outside || this.encounter > 0) this.encounter += dt * pace;
     }
     return null;
   }

@@ -84,7 +84,7 @@ const vertexShader = `
 const fragmentShader = `
  uniform sampler2D signs,screenMap,wood,pile;
  uniform vec2 origin;
- uniform float rows,start,pitch,called,upper,vanish;
+ uniform float rows,start,pitch,called,upper,lastDoor;
  varying vec3 P,N,C,Q;
  varying vec2 U;
  varying float kind,id;
@@ -97,6 +97,24 @@ const fragmentShader = `
    vec3 p=vec3(P.xy-origin,P.z);
    vec3 n=normalize(N), eye=cameraPosition-P;
    float dist=length(eye);
+   // In the white space only the exit wall and the interior behind the
+   // opening are visible. Keep the 34 m corridor haze INSIDE the corridor.
+   float beyond=cameraPosition.y-origin.y-lastDoor;
+   float inside=lastDoor-p.y;
+   float hallDistance=dist;
+   if(upper>.5 && beyond>0. && inside>.066){
+     float portion=inside/(inside+beyond);
+     vec2 sill=p.xz+eye.xz*portion;
+     if(abs(sill.x)>.55 || sill.y<0. || sill.y>2.21) discard;
+     hallDistance=dist*portion;
+   }
+   if(kind>8.5){
+     float contact=length(vec2(max(0.,abs(p.x)-1.54),inside));
+     float leaf=length(vec2(p.x+.555,max(0.,-inside-1.0)));
+     float ao=.21*exp(-contact*6.)+.10*exp(-contact*1.6)+.13*exp(-leaf*6.);
+     gl_FragColor=vec4(1.-ao*vec3(.92,.97,.81),1.);
+     return;
+   }
    vec3 v=eye/dist;
    vec3 r=reflect(-v,n);
    float rim=pow(1.-clamp(abs(dot(v,n)),0.,1.),3.);
@@ -107,7 +125,9 @@ const fragmentShader = `
    float nearWall=max(0.,min(p.z,2.86-p.z));
    float bay=p.y<start ? start-p.y : abs(mod(p.y-start+.5*pitch,pitch)-.5*pitch);
    if(kind>6.5 && kind<7.5){
-      vec2 at=vec2((mod(id,4.)+U.x)*.25,1.-(floor(id*.25)+1.-U.y)/rows);
+      // Interpolation can put a multiple of four just below its atlas row.
+      float label=floor(id+.5);
+      vec2 at=vec2((mod(label,4.)+U.x)*.25,1.-(floor(label*.25)+1.-U.y)/rows);
       col=vec3(.968,.957,.973)*texture2D(signs,at).rgb;
    }
    if(kind>5.5 && kind<6.5){
@@ -121,6 +141,7 @@ const fragmentShader = `
       col+=.045*rim;
       col*=1.-.26*exp(-abs(p.z-.87)*18.);
    }
+   if(upper>.5 && p.y<-.205) frost=smoothstep(19.,34.,hallDistance);
    if(p.y<-.205){
      // Light from the opal ceiling, contact along the skirting and rails.
      float sideGap=max(.0,min(1.-wall,min(p.y+2.3,-.25-p.y)));
@@ -151,7 +172,8 @@ const fragmentShader = `
        light*=1.-.12*exp(-abs(p.x+.50)*19.)*smoothstep(start-.055,start+.02,p.y);
      }
      col*=light*vec3(.991,.987,1.);
-     frost=.4*smoothstep(8.,34.,dist)+.60*smoothstep(19.,34.,dist);
+     if(inside<0.) hallDistance=0.;
+     frost=.4*smoothstep(8.,34.,hallDistance)+.60*smoothstep(19.,34.,hallDistance);
    }
    if(kind>.5 && kind<2.5){
      // Satin steel has long vertical reflections, polished chrome picks
@@ -172,7 +194,7 @@ const fragmentShader = `
    else if(kind>4.5 && kind<5.5) col=texture2D(screenMap,U).rgb+.06*rim;
    col+=grain*(kind<.5?.024:.013);
    if(upper<.5) col=mix(col,vec3(.67,.60,.34),1.-exp(-.004*max(0.,dist-5.)));
-   gl_FragColor=vec4(mix(col,vec3(1.),max(frost,vanish)),1.);
+   gl_FragColor=vec4(mix(col,vec3(1.),frost),1.);
  }`;
 
 function geometry({ p, n, c, uv, i }) {
@@ -205,7 +227,7 @@ export function createLift(data, giant, wood, pile) {
     pitch: { value: pitch },
     called: { value: 0 },
     upper: { value: 0 },
-    vanish: { value: 0 },
+    lastDoor: { value: trip.end },
   };
   const makeMaterial = (leaf) =>
     new T.ShaderMaterial({
@@ -238,13 +260,16 @@ export function createLift(data, giant, wood, pile) {
     pieces[name] = mesh;
     car.add(mesh);
   }
-  const { gallery, jamb, leaf, lobby, call, left, right } = pieces;
+  const { gallery, jamb, leaf, lobby, call, left, right, threshold } = pieces;
+  threshold.position.y = trip.end;
   const axis = new T.Matrix4();
   let last = -1,
     previousWave = -1;
   function corridor(y) {
     if (!uniforms.signs.value) uniforms.signs.value = signs(data.first, count);
-    const center = Math.round((y - start) / pitch);
+    // Pin the final span while outside, including the opening seen from
+    // the white side. No negative instance counts beyond the last room.
+    const center = Math.min(count - 1, Math.round((y - start) / pitch));
     if (last === center && previousWave === trip.wave) return;
     const from = Math.max(0, center - span),
       to = Math.min(count, center + span + 1);
@@ -269,19 +294,37 @@ export function createLift(data, giant, wood, pile) {
     last = center;
     previousWave = trip.wave;
   }
+  function pace(x, y) {
+    if (!trip.outside || !giant.mesh.visible) return 1;
+    // Slow the gait at close range. The visitor can walk up to a paw
+    // without the much larger animal continually outpacing them.
+    const p = giant.mesh.position;
+    const gait =
+      0.24 +
+      0.76 * T.MathUtils.smoothstep(Math.hypot(p.x - x, p.y - y), 22, 55);
+    return gait * T.MathUtils.smoothstep(giant.pawDistance(x, y), 8, 13);
+  }
+  function move(x, y, dx, dy, walls) {
+    if (trip.outside && giant.mesh.visible) {
+      // The giant pauses near the visitor. Let them skirt each paw or
+      // back away, without pushing the camera as the leg moves.
+      const limit = Math.min(6.7, giant.pawDistance(x, y));
+      if (giant.pawDistance(x + dx, y) < limit) dx = 0;
+      if (giant.pawDistance(x + dx, y + dy) < limit) dy = 0;
+    }
+    return trip.move(x, y, dx, dy, walls);
+  }
   function update(dt, x, y) {
-    car.visible = trip.white < 1.38;
-    giant.mesh.visible = trip.white > 0;
-    if (trip.white)
-      giant.giantStep(dt, x, y, trip.white, trip.heading, data.orbit);
-    if (!car.visible) return;
+    car.visible = true;
+    giant.mesh.visible = trip.encounter > 0 && y > trip.y + trip.end - 35;
+    if (giant.mesh.visible) giant.giantStep(dt, x, y, trip, data.orbit);
     left.position.x = -0.674 * trip.open;
     right.position.x = 0.674 * trip.open;
     display.show(trip);
     call.visible = !trip.upper;
     uniforms.called.value = trip.callable ? 0 : 1;
     uniforms.upper.value = +trip.upper;
-    uniforms.vanish.value = T.MathUtils.smoothstep(trip.white, 0, 1.38);
+    threshold.visible = trip.upper;
     gallery.visible = jamb.visible = leaf.visible = lobby.visible = trip.upper;
     if (trip.upper) corridor(y - trip.y);
   }
@@ -290,5 +333,5 @@ export function createLift(data, giant, wood, pile) {
     car.visible = giant.mesh.visible = false;
   }
   hide();
-  return { trip, button, car, giant: giant.mesh, update, hide };
+  return { trip, button, car, giant: giant.mesh, update, hide, pace, move };
 }

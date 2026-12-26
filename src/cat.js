@@ -399,25 +399,19 @@ function makePet({ geometry, header, walk }, startNearBowl, giant) {
     return animate(dt, camera?.position, tracking, pace, crouch, dip);
   }
 
-  function giantStep(dt, x, y, elapsed, heading, { keys, repeat, fps }) {
-    // The second Blender camera is at the origin of this path. Keep the
-    // orbit centred on the observer, with continuous steps across laps.
+  function giantStep(dt, x, y, trip, { keys, repeat, fps }) {
+    // All samples are relative to the final door. Only the eyes and head
+    // follow the player, so approaching the cat actually closes the gap.
     const end = keys.length - 1,
       span = end - repeat;
-    const frame = elapsed * fps;
+    const frame = trip.encounter * fps;
     const laps = max(0, Math.floor((frame - repeat) / span));
     const at = frame - laps * span;
     const i = Math.floor(at),
       f = at - i;
     const value = (k) => keys[i][k] + (keys[i + 1][k] - keys[i][k]) * f;
-    const px = value(0),
-      py = value(1);
-    mesh.position.set(
-      x + px * cos(heading) + py * sin(heading),
-      y + py * cos(heading) - px * sin(heading),
-      0,
-    );
-    const angle = (mesh.rotation.z = value(2) - heading);
+    mesh.position.set(trip.x + value(0), trip.y + trip.end + value(1), 0);
+    const angle = (mesh.rotation.z = value(2));
     clock += dt * 0.67;
     distance = (value(3) + laps * (keys[end][3] - keys[repeat][3])) * 0.01;
     const pos = mesh.position;
@@ -537,7 +531,20 @@ function makePet({ geometry, header, walk }, startNearBowl, giant) {
     });
     return true;
   }
-  if (giant) return { mesh, giantStep };
+  // Use the animated feet in the same local coordinates as their shadows.
+  function pawDistance(x, y) {
+    const dx = x - mesh.position.x,
+      dy = y - mesh.position.y;
+    const c = cos(mesh.rotation.z),
+      s = sin(mesh.rotation.z);
+    const u = c * dx + s * dy,
+      v = c * dy - s * dx + 1.25;
+    let nearest = Infinity;
+    for (const foot of paws)
+      nearest = min(nearest, hypot(u - foot.x, v - foot.y));
+    return nearest;
+  }
+  if (giant) return { mesh, giantStep, pawDistance };
   update(0, null, false);
   return { mesh, update, followPose, food, refill };
 }

@@ -11,7 +11,7 @@ import numpy as np
 
 LANDING_X, OPENING = 13.2, 0.72
 COUNT, PITCH, START, FIRST = 112, 1.68, 3.25, 9993783
-PAINT, STEEL, CHROME, LAMP, CALL, DISPLAY, PILE, NUMBER, TIMBER = range(9)
+PAINT, STEEL, CHROME, LAMP, CALL, DISPLAY, PILE, NUMBER, TIMBER, WHITE_FLOOR = range(10)
 
 
 def build_lift(root, maze, depth, groups, pose, box, rod, grid):
@@ -178,7 +178,23 @@ def build_lift(root, maze, depth, groups, pose, box, rod, grid):
         slab("d9d3d4", (s * 0.602, -0.092, 1.11), (0.015, 0.018, 2.22), PAINT, 0.004)
     slab(trim, (0, 0, 2.218), (1.227, 0.183, 0.081), PAINT, 0.008)
     slab("d9d3d4", (0, -0.092, 2.249), (1.22, 0.018, 0.014), PAINT, 0.004)
+    # The return journey sees the reverse face of every lintel.
     panel("ffffff", 0, -0.065, 2.52, 1.39, 0.345, NUMBER)
+    panel("ffffff", 0, 0.065, 2.52, 1.39, 0.345, NUMBER, True)
+    # A shallow reveal and a metal sill frame the opening on the white side.
+    pose("threshold")
+    for s in (-1, 1):
+        slab("c9c4c9", (s * 0.639, 0.087, 1.143), (0.076, 0.075, 2.286), PAINT, 0.006)
+        slab(trim, (s * 0.589, 0.107, 1.106), (0.071, 0.061, 2.212), PAINT, 0.006)
+        slab("79747a", (s * 1.11, 0.072, 0.054), (0.87, 0.016, 0.108))
+    slab("c9c4c9", (0, 0.087, 2.267), (1.355, 0.075, 0.05), PAINT, 0.006)
+    slab(trim, (0, 0.107, 2.224), (1.249, 0.061, 0.059), PAINT, 0.006)
+    slab("b6b3b0", (0, 0.064, 0.005), (1.122, 0.185, 0.01), STEEL, 0.002)
+    for y in (0.045, 0.079, 0.113):
+        slab("716e71", (0, y, 0.011), (1.08, 0.007, 0.002))
+    # A white receiving plane for the local shadow around the jamb.
+    grid("ffffff", [[[-5, y, 0], [5, y, 0]] for y in (0, 5)], WHITE_FLOOR)
+
     # Leaf origin is on the hinge line. Both sides of the lock have a
     # turned chrome rose, tapered stem, round knob and recessed key slot.
     pose("leaf")
@@ -204,20 +220,27 @@ def build_lift(root, maze, depth, groups, pose, box, rod, grid):
 
 
 def orbit(fps):
-    # Nine seconds to approach, then one complete 36-second orbit.
-    # Integrate the speed of the turn to avoid a kink at the join.
-    t = np.arange(45 * fps + 1) / fps
-    f = np.minimum(t / 9, 1)
-    r = 78 + 126 * (1 - f * f * (3 - 2 * f))
-    a = np.maximum(t - 6, 0)
-    angle = (2 * pi / 36) * np.where(a < 3, a * a / 6, a - 1.5)
-    x, y = r * np.sin(angle), r * np.cos(angle)
+    # Approach the last door head on, then round the corner and follow
+    # a closed path entirely on its white side. Both position and speed
+    # match at the join and at the seam of the repeating movement.
+    radius, lap, approach = 37, 36, 10
+    t = np.arange((approach + lap) * fps + 1) / fps
+    f = np.minimum(t / approach, 1)
+    w = 2 * pi / lap
+    theta = w * (t - approach)
+    # Accelerate sideways over the last four seconds of the approach.
+    turn = np.clip((t - 6) / 4, 0, 1)
+    center = 2 * w * radius
+    x = np.where(t < approach, center * turn**2, center + radius * np.sin(theta))
+    y = np.where(
+        t < approach, 204 - 155 * f * f * (3 - 2 * f), 86 - radius * np.cos(theta)
+    )
     dx, dy = np.diff(x), np.diff(y)
     yaw = np.unwrap(np.arctan2(dx, -dy))
     arc = np.r_[0, np.cumsum(np.hypot(dx, dy))]
     # Duplicate the first tangent of the circle one revolution later.
-    route = np.stack((x, y, np.r_[yaw, yaw[9 * fps] - 2 * pi], arc), axis=1)
-    return dict(fps=fps, repeat=9 * fps, keys=route.round(6).tolist())
+    route = np.stack((x, y, np.r_[yaw, yaw[approach * fps] + 2 * pi], arc), axis=1)
+    return dict(fps=fps, repeat=approach * fps, keys=route.round(6).tolist())
 
 
 def export_lift(root, maze, depth, groups):
@@ -268,9 +291,9 @@ def export_lift(root, maze, depth, groups):
         if k in (STEEL, CHROME):
             bs.inputs["Metallic"].default_value = 0.84
             bs.inputs["Roughness"].default_value = 0.16 if k == CHROME else 0.34
-        if k in (LAMP, CALL):
+        if k in (LAMP, CALL, WHITE_FLOOR):
             bs.inputs["Emission Color"].default_value = m.diffuse_color
-            bs.inputs["Emission Strength"].default_value = 4
+            bs.inputs["Emission Strength"].default_value = 1 if k == WHITE_FLOOR else 4
         me.materials.append(m)
         templates.setdefault(name, []).append(me)
         # One draw per moving part. 0.1 mm positions, signed normals, and
@@ -318,6 +341,8 @@ def export_lift(root, maze, depth, groups):
         text.materials.append(ink)
         label = obj(upper, text.body, text, (0, y - 0.066, 2.52))
         label.rotation_euler.x = pi / 2
+        back = obj(upper, text.body, text, (0, y + 0.066, 2.52))
+        back.rotation_euler = (pi / 2, 0, pi)
         door = instance(upper, "leaf", (-0.53, y - 0.034, 0))
         for frame, angle in [(0, 0), (14, pi / 2)]:
             door.rotation_euler.z = angle
@@ -325,6 +350,7 @@ def export_lift(root, maze, depth, groups):
                 data_path="rotation_euler",
                 frame=46 + (int(21 + (i - 1) * 1.74) if i else 0) + frame,
             )
+    instance(upper, "threshold", (0, y, 0))
     cam = obj(upper, "Верхний этаж", bpy.data.cameras.new("Коридор"), (0, 0.61, 1.52))
     cam.rotation_euler = (pi / 2 - 0.052, 0, 0)
     cam.data.lens = 25
@@ -339,7 +365,7 @@ def export_lift(root, maze, depth, groups):
         keys = data["orbit"]["keys"]
         upper.frame_end = 300 + len(keys) - 1
         for frame, (px, py, angle, arc) in enumerate(keys, 300):
-            giant.location = (px, y + py + 0.4, 0)
+            giant.location = (px, y + py, 0)
             giant.rotation_euler.z = angle
             giant.keyframe_insert("location", frame=frame)
             giant.keyframe_insert("rotation_euler", index=2, frame=frame)
