@@ -314,18 +314,20 @@ Vec lighting(Vertex v) {
     float level = (.50f + .62f * diffuse) * (.65f + .35f * inside);
     light = light * .38f + Vec{1.f, .973f, .92f} * (fill * level);
   }
-  auto posterLight = [&](float offset, float depth) {
-    float dz = 2.56f - p.z;
+  auto posterLight = [&](float offset, float depth, float height = 2.56f) {
+    float dz = height - p.z;
+    if (dz <= 0.f) return;
     float f = expf(-(offset * offset + 4 * depth * depth) /
                    (.095f + .16f * dz)) / (.6f + dz);
     light = light + Vec{1, .72, .44} * (ao * f);
   };
+  // The picture light above Valera’s sofa is higher than the side lights.
+  if (hasDisplay && p.y < -2.3f)
+    posterLight(p.x + .67f, 2.9f + p.y, 3.03f);
   if (p.z < 2.56f) {
     if (hasSpaten && p.y < -2.3f)
       for (float x : {-.72f, .70f})
         posterLight(p.x - x, 2.9f + p.y);
-    if (hasDisplay && p.y < -2.3f)
-      posterLight(p.x + .67f, 2.9f + p.y);
     if (hasDisplay && p.x > 2.4f)
       for (float y : {1.52f, .08f, -1.5f})
         posterLight(p.y - y, 3.f - p.x);

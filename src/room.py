@@ -866,7 +866,7 @@ def plant(x, y, z, s):
 if private:
     plant(-2.505 if sergey else -2.282, 2.248, 0.012, 1.13)
 else:
-    import knife, spectacles, madara
+    import knife, spectacles
     from winter import build as build_winter
 
     def shared_part(name):
@@ -875,7 +875,6 @@ else:
 
     build_winter(shared_part, grid, rod, cyl, ring, soft)
     knife.build(shared_part, grid)
-    madara.build(shared_part, grid)
 part = "Портрет судьи"
 # The left bay on the east wall, viewed from the room. Screen right is -Y.
 cy, cz = 0.69, 2.05
@@ -1135,6 +1134,8 @@ if private:
         "Наличники",
         "Дверь",
     }
+    if valera:
+        shared.add("Кожаный диван")
     if slava or sergey:
         shared.add("Проигрыватель")
     groups = {key: items for key, items in groups.items() if key[0] in shared}
@@ -1195,6 +1196,9 @@ if private:
     else:
         from collection import build
         from display import build_display
+        import madara
+
+        madara.build(select_part, grid)
 
         build(box, grid, select_part)
         build_display(grid, select_part, ty)
@@ -1221,6 +1225,8 @@ if private:
             pts = p * (-1, -1, 1) + (door_x + next_door, 0, 0)
             groups.setdefault(key, []).append((pts, n * (-1, -1, 1), uv, f))
 
+    # Keep the print and its light clear of the tallest hair spikes.
+    meme_x, meme_lift = -0.67, 0.47
     entry_posters = "Постеры • Рубин и Спартак"
     if valera:
         entry_posters = "Постер • Ожидание и реальность"
@@ -1240,7 +1246,7 @@ if private:
         ]
         if damir
         else [
-            (27, -0.67, 1.84, 1.84 * 992 / 1585),
+            (27, meme_x, 1.84, 1.84 * 992 / 1585),
             (28, 1.52, 1.12, 1.12),
             (29, 0.08, 1.12, 1.12),
             (30, -1.5, 1.44, 1.08),
@@ -1314,9 +1320,18 @@ for (label, c, k), items in sorted(groups.items(), key=lambda item: item[0][2]):
     offsets = np.cumsum([0] + [len(p) for p in pos[:-1]])
     idx = np.concatenate([q + o for q, o in zip(quads, offsets)]).astype("i")
     p, n, uv = map(np.concatenate, (pos, nor, tex))
+    if valera and (label == "Кожаный диван" or label.startswith("Мадара •")):
+        # Keep the seat height and depth, including the contact points of
+        # both sandals. Only the sofa is narrower between door and lamp.
+        if label == "Кожаный диван":
+            p[:, 0] *= 0.7
+            n[:, 0] /= 0.7
+            n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-10)
+        p = p * (-1, -1, 1) + (meme_x, 0, 0)
+        n *= (-1, -1, 1)
     if private and label == entry_posters:
         # Rotate frames, prints and lamps together onto the entrance wall.
-        p = p[:, [1, 0, 2]] * (1, -1, 1) + (0, 0.10, 0)
+        p = p[:, [1, 0, 2]] * (1, -1, 1) + (0, 0.10, meme_lift if valera else 0)
         n = n[:, [1, 0, 2]] * (1, -1, 1)
     if label == "Афиша • Макс Корж":
         p[:, 0] -= 0.16
@@ -1402,7 +1417,8 @@ if private:
     for k, y, _, _ in posters:
         source, target = (2.75, y, 2.5), (3, y, 1.7)
         if on_entrance_wall(k):
-            source, target = (y, -2.65, 2.5), (y, -2.9, 1.7)
+            lift = meme_lift if valera else 0
+            source, target = (y, -2.65, 2.5 + lift), (y, -2.9, 1.7 + lift)
         light("Постер", source, (1, 0.87, 0.69), 8, 0.57, target)
     light("Стол", (0, -0.8, 2.2), (1, 0.95, 0.9), 24, 1.15, (0, ty, 0.97))
     if damir:

@@ -868,23 +868,28 @@ function pose(i) {
     [1.35, -1.23, 1.27, PI / 2, -0.595, fit(0.56, 0.64)],
     [1.29, -1.23, 0.605, PI / 2, -0.123, fit(0.406, 0.74)],
     [2.31, -1.252, 0.53, PI / 2 + 0.16, -0.18, fit(0.3, 0.309)],
-    // The print beside Valera's door to the shared room.
-    thin
-      ? [0.67, -4.93, 1.76, 0, 0, fit(0.5, 0.59)]
-      : [-0.26, -4.92, 1.67, 0, -0.047, fit(0.55, 1.21)],
+    // Valera's entrance wall, including the print above the centre cushion.
+    [
+      0.67,
+      -5.66,
+      1.52,
+      0,
+      -0.195,
+      max(fit(1.05, 0.48), clamp(91 + 6500 / innerHeight, 97, 109)),
+    ],
     [trip.x - 0.33, trip.y + 1.26, 1.52, PI + 0.072, -0.081, thin ? 104 : 96],
     [trip.x, trip.y - 1.37, 1.52, 0, -0.038, thin ? 90 : 65],
     [trip.x, trip.y + trip.end + 0.4, 1.52, 0, 0.235, thin ? 90 : 65],
     // Centre cushion, then a close view of the ink work on the face.
     [
-      0.083,
-      0.46,
+      0.81,
+      -5.44,
       1.025,
-      -0.052,
+      -0.088,
       -0.218,
       max(fit(0.78, 0.537), clamp(65 + 8200 / innerHeight, 74, 90)),
     ],
-    [0.07, 1.305, 1.332, -0.128, -0.136, fit(0.537, 0.43)],
+    [0.74, -4.595, 1.332, -0.128, -0.136, fit(0.537, 0.43)],
   ];
   return poses[i];
 }
@@ -1356,6 +1361,12 @@ function walk(dt) {
       origin + back,
       origin + (x > 1.82 ? 1.74 : player ? 1.97 : 2.35),
     );
+    // Slide around the sofa arm beside the return door. Keep the aisle
+    // between the table and the centre cushion open from both sides.
+    if (active === 1 && x > -0.75 && y > origin + 1.68) {
+      if (oldX <= -0.75) x = -0.75;
+      else y = origin + 1.68;
+    }
     if (active === 4) {
       if (y <= seam.y + 0.095) return slip(5);
       if (
@@ -1911,6 +1922,8 @@ function pick(a, b) {
   if (k === 22 || k === 23)
     return useDoor(doors.find((d) => d.pivot === hit.object.parent));
   if (active) {
+    if (active === 1 && k >= 100 && k <= 104)
+      return go(view === 85 ? 86 : view === 86 ? 81 : 85);
     if (k === 27) return show("expectation");
     if (k >= 28 && k <= 30) return show(galleries[active][k - 28]);
     if (k === 10) return show("person", active - 1);
@@ -2058,7 +2071,6 @@ function pick(a, b) {
     hypot(hit.point.x + 2.244, hit.point.y + 2.05) < 0.32
   )
     return go(view === 71 ? 70 : view === 70 || k === 76 ? 71 : 70);
-  if (k >= 100 && k <= 104) return go(view === 85 ? 86 : view === 86 ? 0 : 85);
   if (k >= 90 && k <= 92) return go(view === 77 ? 1 : 77);
   if (k >= 93 && k <= 96) return toggleShelves();
   if (
@@ -2185,7 +2197,7 @@ window.addEventListener("keydown", (e) => {
     return;
   if (e.code === "Escape" && view === catView) return go(0);
   if (e.code === "Escape" && (view === 85 || view === 86))
-    return go(view === 86 ? 85 : 0);
+    return go(view === 86 ? 85 : 81);
   if (e.code === "Escape" && view === 77) return go(1);
   if (e.code === "Escape" && view === 80) return go(79);
   if (e.code === "KeyE" && !e.repeat) {
@@ -2345,8 +2357,8 @@ async function start() {
     ...textures
   ] = await Promise.all([
     prepareBook(art).then(done),
-    geometryBytes("room.bin?v=40"),
-    geometryBytes("valera.bin?v=37"),
+    geometryBytes("room.bin?v=41"),
+    geometryBytes("valera.bin?v=41"),
     geometryBytes("damir.bin?v=30"),
     geometryBytes("slava.bin?v=35"),
     geometryBytes("sergey.bin?v=23"),
@@ -2448,8 +2460,8 @@ async function start() {
     "backrooms-lift": [5, 82],
     numbered: [5, 83],
     white: [5, 84],
-    madara: [0, 85],
-    "madara-face": [0, 86],
+    madara: [1, 85],
+    "madara-face": [1, 86],
   };
   const [index, initial] = Object.hasOwn(routes, requested)
     ? routes[requested]
