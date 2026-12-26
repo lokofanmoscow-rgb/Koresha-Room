@@ -93,6 +93,7 @@ const maps = [
   "sprig.png",
   "only.png",
   "myavs.png",
+  "note.png",
   ...new Set(galleries.flat().map((name) => name + ".jpg")),
 ];
 const vertexShader = `
@@ -108,11 +109,17 @@ const vertexShader = `
   #if K==78
     if(uv.x>food) vertex.z=-.1;
   #endif
+  #ifdef USE_INSTANCING
+    vertex=(instanceMatrix*vec4(vertex,1.)).xyz;
+  #endif
   P=(modelMatrix * vec4(vertex,1.)).xyz;
   N=mat3(modelMatrix)*normal;
+  #ifdef USE_INSTANCING
+    N=mat3(modelMatrix)*mat3(instanceMatrix)*normal;
+  #endif
   C=tint;
   L=light*(255./128.);
-  #if K==22 || K==37 || K==62
+  #if K==22 || K==37 || K==62 || K==93 || K==95
     U=vec2(position.x+position.y,position.z);
   #endif
   gl_Position=projectionMatrix*modelViewMatrix*vec4(vertex,1.);
@@ -137,7 +144,7 @@ const fragmentShader = `
   vec3 col=C;
   float speck=hash(floor(gl_FragCoord.xy))-.5;
   float grain=.027;
-  #if (K >= 10 && K <= 21) || (K >= 28 && K <= 30) || K==39 || K==44 || K==45 || K==64 || K==65 || K==72
+  #if (K >= 10 && K <= 21) || (K >= 28 && K <= 30) || K==39 || K==44 || K==45 || K==64 || K==65 || K==72 || K==92
     col=texture2D(pic,U).rgb;
   #endif
   #if K==39
@@ -170,9 +177,9 @@ const fragmentShader = `
   #if K==11
     gl_FragColor=vec4(col*1.04+vec3(.025,.018,.009),1.);return;
   #endif
-  #if K==1 || K==6 || K==22 || K==25 || K==36 || K==37 || K==62
+  #if K==1 || K==6 || K==22 || K==25 || K==36 || K==37 || K==62 || K==93 || K==95
    vec2 st=abs(n.z)>.66?P.xy:vec2(P.x+P.y,P.z);
-   #if K==22 || K==37 || K==62
+   #if K==22 || K==37 || K==62 || K==93 || K==95
     st=U;
    #endif
    #if K==6
@@ -203,7 +210,7 @@ const fragmentShader = `
   float windowGlow=smoothstep(.58,.98,-r.x)*smoothstep(-.17,.44,r.z);
   float fres=pow(1.-abs(dot(n,v)),3.);
   vec3 highlight=vec3(0.);
-  #if K==2 || K==3 || K==23 || K==38 || K==63
+  #if K==2 || K==3 || K==23 || K==38 || K==63 || K==94 || K==96
    float skyline=.46+.52*smoothstep(-.2,.17,r.z)+.4*pow(1.-abs(r.z),7.);
    light*=skyline+.19;
    highlight=vec3(.46,.395,.27)*(windowGlow+.29*fres+.32*pow(max(0.,dot(r,normalize(vec3(.4,.1,.8)))),24.));
@@ -301,6 +308,16 @@ const fragmentShader = `
   #endif
   #if K==12
    highlight=vec3(.15)*pow(max(0.,dot(r.xy,normalize(vec2(-.82,-.6)))),12.);
+  #endif
+  #ifdef SHELF_WOOD
+    // Each arch casts a small contact shadow on the oak below the lenses.
+    if(abs(P.z-.145)<.001 && P.x>2.63 && n.z>.9 && abs(P.y+1.23)<.818){
+      float a=abs(mod(P.y+1.23,.162)-.081);
+      vec2 d=vec2(P.x-2.656,a-.039)/vec2(.016,.039);
+      float tray=exp(-dot(d,d));
+      vec2 e=vec2(P.x-2.775,a-.058)/vec2(.021,.012);
+      col*=1.-.56*tray-.37*exp(-dot(e,e));
+    }
   #endif
   #if K==1 || K==5 || K==6 || K==19
    highlight=vec3(.95,.86,.75)*(.115*fres+.115*windowGlow)*light;
@@ -425,6 +442,16 @@ const drink = makeDrink();
 let drinking = null;
 const bed = new T.Vector3();
 let resting = null;
+const shelves = {
+  leaves: [-1, 1].map((side) => ({
+    side,
+    local: [2.562, -1.23 + side * 0.81],
+  })),
+  open: false,
+  tween: null,
+  handle: new T.Vector3(2.54, -1.23, 0.493),
+  top: new T.Vector3(2.54, -1.23, 0.758),
+};
 const cabinet = {
   local: [0.976, 2.337],
   open: false,
@@ -483,6 +510,7 @@ function decode(bytes, textures, index) {
     75: "sprig.png",
     76: "only.png",
     77: "myavs.png",
+    92: "note.png",
   };
   function imageFor(k) {
     if (maze)
@@ -508,9 +536,13 @@ function decode(bytes, textures, index) {
           vertexShader,
           fragmentShader: maze ? mazeShader : fragmentShader,
           defines:
-            index === 6 && k === 19 ? { K: k, KIRILL_TABLE: 1 } : { K: k },
-          transparent: k === 68 || k === 85,
-          depthWrite: k !== 68 && k !== 85,
+            index === 6 && k === 19
+              ? { K: k, KIRILL_TABLE: 1 }
+              : index === 0 && k === 1
+                ? { K: k, SHELF_WOOD: 1 }
+                : { K: k },
+          transparent: k === 68 || k === 85 || k === 98,
+          depthWrite: k !== 68 && k !== 85 && k !== 98,
           side: maze && k >= 52 && k <= 55 ? T.FrontSide : T.DoubleSide,
           uniforms: {
             food: cat.food,
@@ -538,19 +570,22 @@ function decode(bytes, textures, index) {
   if (index === 0) fairyLights(mesh, layer);
   // A room may have both a connecting door and an independent cupboard.
   // Submeshes share all vertex/index buffers with the stationary geometry.
-  function attachLeaf(moving, layers) {
-    const door = new T.BufferGeometry();
+  function extract(layers) {
+    const subset = new T.BufferGeometry();
     for (const [name, attr] of Object.entries(geometry.attributes))
-      door.setAttribute(name, attr);
-    door.setIndex(geometry.index);
+      subset.setAttribute(name, attr);
+    subset.setIndex(geometry.index);
     geometry.groups = geometry.groups.filter(
       ({ start, count, materialIndex: i }) => {
         if (!layers.includes(materials[i].defines.K)) return true;
-        door.addGroup(start, count, i);
+        subset.addGroup(start, count, i);
         return false;
       },
     );
-    const leaf = new T.Mesh(door, materials);
+    return subset;
+  }
+  function attachLeaf(moving, layers) {
+    const leaf = new T.Mesh(extract(layers), materials);
     const pivot = new T.Group();
     pivot.position.set(...moving.local, 0);
     leaf.position.copy(pivot.position).negate();
@@ -560,6 +595,35 @@ function decode(bytes, textures, index) {
     moving.pivot = pivot;
     moving.rest = mesh.rotation.z;
     scene.add(pivot);
+  }
+  if (index === 0) {
+    attachLeaf(shelves.leaves[0], [93, 94]);
+    attachLeaf(shelves.leaves[1], [95, 96]);
+    const transforms = read(Float32Array, (bytes.byteLength - cursor) / 4);
+    const pairs = new T.InstancedMesh(
+      extract([97, 98, 99]),
+      materials,
+      transforms.length / 4,
+    );
+    const transform = new T.Matrix4();
+    for (let i = 0; i < transforms.length; i += 4) {
+      transform.makeRotationZ(transforms[i + 3]);
+      transform.setPosition(
+        transforms[i],
+        transforms[i + 1],
+        transforms[i + 2],
+      );
+      pairs.setMatrixAt(i / 4, transform);
+    }
+    // Culling based on the cabinet, not the shared room-wide position buffer.
+    pairs.boundingSphere = new T.Sphere(
+      new T.Vector3(2.79, -1.23, 0.444),
+      0.89,
+    );
+    pairs.raycast = () => {}; // Pick the whole shelf behind the frames.
+    pairs.visible = false;
+    shelves.pairs = pairs;
+    mesh.add(pairs);
   }
   if (doors[index]) attachLeaf(doors[index], [22, 23]);
   if (index === 2) {
@@ -772,6 +836,11 @@ function pose(i) {
     [0, -17.451, 1.06, PI, -1.307, fit(0.477, 0.304)],
     // The drinking animation keeps the rim centred as the glass rises.
     [home.x + 0.69, home.y + 0.068, 1.32, -PI / 2, -0.55, fit(0.425, 0.44)],
+    // Knife, lower cupboard, open display, one pair at eye level.
+    [0.18, 0.18, 1.19, PI, -1.087, fit(0.397, 0.535)],
+    [1.35, -1.23, 1.27, PI / 2, -0.595, fit(0.56, 0.64)],
+    [1.29, -1.23, 0.605, PI / 2, -0.123, fit(0.406, 0.74)],
+    [2.31, -1.252, 0.53, PI / 2 + 0.16, -0.18, fit(0.3, 0.309)],
   ];
   return poses[i];
 }
@@ -802,6 +871,7 @@ function showRooms(indices) {
   });
   drink.glass.pivot.visible = drink.can.pivot.visible = indices.includes(6);
   cabinet.pivot.visible = indices.includes(2);
+  for (const leaf of shelves.leaves) leaf.pivot.visible = indices.includes(0);
 }
 function switchRoom(index) {
   if (active === 5 && index !== 5) mazeAudio?.stop(true);
@@ -914,6 +984,17 @@ function positionPortal() {
     candidate(drink, drink.handle, "Выпить");
   if (active === 4 && inReach(screenCenter))
     candidate(monitor, screenCenter, "Сесть");
+  if (
+    !active &&
+    !shelves.tween &&
+    inReach(shelves.handle) &&
+    (pitch < -0.26 || z < 1)
+  )
+    candidate(
+      shelves,
+      shelves.open && z < 1 ? shelves.top : shelves.handle,
+      shelves.open ? "Закрыть" : "Открыть",
+    );
   if (nearCabinet() && !cabinet.tween)
     candidate(
       cabinet,
@@ -959,20 +1040,35 @@ function toggleCabinet() {
   if (cabinet.tween || crossing) return;
   if (!nearCabinet()) return go(18);
   if (!cabinet.open && (Math.abs(x + 0.62) > 0.27 || y < -13.13)) go(18);
-  cabinet.open = !cabinet.open;
-  cabinet.tween = {
+  swing(cabinet);
+}
+function toggleShelves() {
+  if (shelves.tween || crossing || active) return;
+  if (!inReach(shelves.handle)) return go(shelves.open ? 79 : 78);
+  go(shelves.open ? 78 : 79);
+  swing(shelves);
+}
+function swing(unit) {
+  unit.open = !unit.open;
+  unit.tween = {
     start: performance.now(),
     duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 680,
   };
   dirty = true;
 }
-function updateCabinet(t) {
-  const { start, duration } = cabinet.tween;
+function positionShelves(amount) {
+  for (const leaf of shelves.leaves)
+    leaf.pivot.rotation.z = -leaf.side * 1.57 * amount;
+  shelves.pairs.visible = amount > 0;
+}
+function updateCabinet(unit, t) {
+  const { start, duration } = unit.tween;
   const progress = duration ? clamp((t - start) / duration, 0, 1) : 1;
   const eased = progress * progress * (3 - 2 * progress);
-  cabinet.pivot.rotation.z =
-    cabinet.rest + 1.94 * (cabinet.open ? eased : 1 - eased);
-  if (progress === 1) cabinet.tween = null;
+  const amount = unit.open ? eased : 1 - eased;
+  if (unit === shelves) positionShelves(amount);
+  else unit.pivot.rotation.z = unit.rest + 1.94 * amount;
+  if (progress === 1) unit.tween = null;
   dirty = true;
 }
 function useDoor(door) {
@@ -985,6 +1081,7 @@ function useDoor(door) {
   if (door === drink) return startDrink();
   if (door === monitor) return sit();
   if (door === cabinet) return toggleCabinet();
+  if (door === shelves) return toggleShelves();
   const entering = door.from === active;
   const approach = door.approach[entering ? 0 : 1];
   if (!inReach(handleFor(door))) return go(approach);
@@ -1206,8 +1303,19 @@ function walk(dt) {
     z += (1.46 - z) * dt * 4;
     return;
   }
+  const oldX = x,
+    oldY = y;
   x = clamp(x + dx, -2.5, 2.32);
   y = clamp(y + dy, x < -0.76 ? -2.35 : x < 0.68 ? -2.59 : -2.06, 1.68);
+  if ((shelves.open || shelves.tween) && x > 1.62) {
+    for (const leaf of shelves.leaves) {
+      const centre = leaf.local[1];
+      if (Math.abs(y - centre) < 0.16) {
+        if (oldX <= 1.62) x = 1.62;
+        else y = centre + (oldY < centre ? -0.16 : 0.16);
+      }
+    }
+  }
   // Leave the doorway clear and slide around the widest boughs.
   const treeDistance = hypot(x + 2.244, y + 2.05);
   if (treeDistance < 0.714) {
@@ -1455,7 +1563,8 @@ function frame(t) {
         }
       }
     }
-    if (cabinet.tween) updateCabinet(t);
+    if (cabinet.tween) updateCabinet(cabinet, t);
+    if (shelves.tween) updateCabinet(shelves, t);
     if (drinking) drinkFrame(t);
     else if (seated) computerFrame(t);
     else if (crossing) traverse(t);
@@ -1814,6 +1923,17 @@ function pick(a, b) {
     hypot(hit.point.x + 2.244, hit.point.y + 2.05) < 0.32
   )
     return go(view === 71 ? 70 : view === 70 || k === 76 ? 71 : 70);
+  if (k >= 90 && k <= 92) return go(view === 77 ? 1 : 77);
+  if (k >= 93 && k <= 96) return toggleShelves();
+  if (
+    shelves.open &&
+    !shelves.tween &&
+    hit.point.x > 2.62 &&
+    Math.abs(hit.point.y + 1.23) < 0.82 &&
+    hit.point.z > 0.14 &&
+    hit.point.z < 0.75
+  )
+    return go(view === 80 || !inReach(shelves.handle) ? 79 : 80);
   if (k === 21) return show("referee");
   if (k === 20) return show("poster");
   if (k === 9) return inReach(book) ? takeBook() : go(6);
@@ -1920,6 +2040,8 @@ window.addEventListener("keydown", (e) => {
   )
     return;
   if (e.code === "Escape" && view === catView) return go(0);
+  if (e.code === "Escape" && view === 77) return go(1);
+  if (e.code === "Escape" && view === 80) return go(79);
   if (e.code === "KeyE" && !e.repeat) {
     if (!portal.hidden) return useDoor(nearby);
     if (!$("#vinyl").hidden) return vinyl.toggle();
@@ -2066,7 +2188,7 @@ async function start() {
     ...textures
   ] = await Promise.all([
     prepareBook(art).then(done),
-    geometryBytes("room.bin?v=34"),
+    geometryBytes("room.bin?v=36"),
     geometryBytes("valera.bin?v=13"),
     geometryBytes("damir.bin?v=30"),
     geometryBytes("slava.bin?v=35"),
@@ -2102,6 +2224,9 @@ async function start() {
     tree: [0, 70],
     ornaments: [0, 71],
     bowl: [0, 72],
+    knife: [0, 77],
+    shelves: [0, 78],
+    glasses: [0, 79],
     portraits: [0, 2],
     "kirill-portrait": [0, 64],
     window: [0, 3],
@@ -2161,6 +2286,10 @@ async function start() {
     : roomRoutes.friends;
   setupAudio();
   switchRoom(index);
+  if (initial === 79) {
+    shelves.open = true;
+    positionShelves(1);
+  }
   view = initial;
   resize();
   camera.position.set(x, y, z);

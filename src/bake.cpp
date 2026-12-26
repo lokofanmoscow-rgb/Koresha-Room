@@ -406,6 +406,7 @@ int main() {
                     [&](const Quad &face) {
                       int layer = v[face.a].kind;
                       return layer == 8 || layer == 37 || layer == 38 ||
+                             (layer >= 93 && layer <= 99) ||
                              layer == 51 || layer == 55 || layer == 62 ||
                              layer == 63 || layer == 74 || layer == 78 ||
                              (layer >= 65 && layer <= 71) ||

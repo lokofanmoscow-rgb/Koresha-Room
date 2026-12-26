@@ -40,6 +40,9 @@ const contents = [
   '<div class="print balloon"><img data-file="pub.jpg" alt="Друг с белым воздушным шаром"></div>',
   '<figure class="tactics"><div class="print hand"><img data-file="pub.jpg" alt="Рука у края стола"></div><figcaption>ТАКТИКА ПРИГОЖИНА</figcaption></figure>',
   '<figure class="park"><div class="print"><img data-file="pines.jpg" alt="Солнечная аллея с высокими пиниями"></div><figcaption>Это что я вижу после кексов</figcaption></figure>',
+  '<div class="print chat first"><img data-file="group.webp" alt="Сообщения Валерия Орлова"></div>',
+  '<div class="print chat second"><img data-file="group.webp" alt="Переписка Валерия и Вячеслава"></div>',
+  '<div class="print chat notice"><img data-file="group.webp" alt="Валерий Орлов покинул(а) группу"></div>',
 ];
 
 // Keep the decoded photo elements on their original pages across page turns.

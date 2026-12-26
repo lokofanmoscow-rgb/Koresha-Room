@@ -877,6 +877,29 @@ progress {
   inset: 0;
   width: 100%;
 }
+.chat img {
+  width: 100%;
+  left: 0;
+  top: 0;
+}
+.chat.first {
+  aspect-ratio: 1073 / 446;
+}
+.chat.second {
+  aspect-ratio: 1073 / 897;
+}
+.chat.second img {
+  transform: translateY(-30.83%);
+}
+.chat.notice {
+  aspect-ratio: 764 / 111;
+}
+.chat.notice img {
+  top: auto;
+  bottom: 0;
+  width: 140.45%;
+  left: -20.225%;
+}
 .folio {
   position: absolute;
   bottom: 6%;

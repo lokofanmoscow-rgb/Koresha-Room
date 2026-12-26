@@ -46,3 +46,8 @@ with gzip.open(
         # Colliders follow the index buffer, as local-space min/max pairs.
         with open("build/walls.bin", "rb") as boxes:
             f.write(boxes.read())
+    elif np.any(v[:, 11] == 97):
+        # Shared room only. One xyz + rotation record per linked pair.
+        from spectacles import layout
+
+        f.write(np.asarray(layout(), "<f4").tobytes())

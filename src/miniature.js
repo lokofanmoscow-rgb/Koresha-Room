@@ -54,4 +54,55 @@ export const miniatureFragment = `
       highlight=vec3(.018*sky+.027*rim+.025*softbox);
     #endif
   #endif
+  #if K==90 || K==91
+    vec2 p=mat2(-.977,-.213,.213,-.977)*(P.xy-vec2(.18,.022));
+    float rim=1.-clamp(abs(dot(n,v)),0.,1.);
+    float strip=exp(-pow(abs(r.x+.32*r.y-.14)*4.8,2.));
+    float bar=smoothstep(.32,.43,r.x+.4*r.y)-smoothstep(.51,.68,r.x+.4*r.y);
+    float lamp=pow(max(0.,dot(r,normalize(vec3(-.72,.23,.69)))),28.);
+    #if K==90
+      float hair=hash(floor(p*vec2(34.,17500.)))-.5;
+      float gleam=.46+.24*abs(r.z)+.31*strip+.34*bar-.15*sin(9.*r.x+2.*r.y);
+      // Diffuse and bright window reflections crossing the ground bevel.
+      float windowAxis=r.x-.24*r.y;
+      float pane=exp(-pow(abs(windowAxis-.20)*12.,2.));
+      float shade=exp(-pow(abs(windowAxis+.025)*7.,2.));
+      gleam+=.16*rim+.49*lamp+.064*hair+.165*pane-.21*shade;
+      light=(.79+.21*L)*gleam;
+      highlight=vec3(.07,.08,.105)*max(0.,r.z);
+    #else
+      float w=p.y+.003*sin(p.x*45.)+.001*sin(p.x*172.+p.y*90.);
+      col*=texture2D(wood,vec2(p.x*2.7,w*5.)).rgb/vec3(.595,.33,.182);
+      col*=.92+.094*cos(2350.*w+.75*sin(344.*p.x));
+      light=.53+.47*L;
+      highlight=vec3(1.,.86,.68)*(.11*strip+.18*bar+.42*lamp+.15*rim);
+    #endif
+    grain=.014;
+  #endif
+  #if K==92
+    light=.72+.33*L;
+    grain=.037;
+  #endif
+  #if K>=97 && K<=99
+    float rim=1.-clamp(abs(dot(n,v)),0.,1.);
+    float shine=pow(max(0.,dot(r,normalize(vec3(-.68,.17,.72)))),21.);
+    float silk=exp(-pow(abs(r.z-.38+.28*r.y)*9.,2.));
+    float band=smoothstep(.45,.48,r.y)-smoothstep(.55,.61,r.y);
+    float lit=1.-.33*smoothstep(2.69,2.79,P.x);
+    #if K==98
+      vec3 tint=vec3(1.,.57,.82)+vec3(.12,.31,.25)*(silk+.62*band);
+      gl_FragColor=vec4(tint*lit,.50+.24*rim+.13*silk);
+      return;
+    #elif K==97
+      // Darker, saturated edges where the light passes through more acetate.
+      float through=smoothstep(.35,1.,abs(dot(n,v)));
+      float gleam=exp(-pow(abs(r.z-.14+.28*r.y)*16.,2.));
+      light=vec3((.68+.31*through+.075*n.z)*lit);
+      col.gb*=vec2(.31,.67)+vec2(.88,.34)*through;
+      highlight=vec3(1.,.82,.93)*(.24*silk+.19*band+.5*shine+.17*gleam+.105*rim);
+    #else
+      light=vec3(.54+.28*abs(n.z)+.7*silk+.58*shine);
+    #endif
+    grain=.01;
+  #endif
 `;

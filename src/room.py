@@ -117,6 +117,7 @@ maps = {
     75: "sprig.png",
     76: "only.png",
     77: "myavs.png",
+    92: "note.png",
 }
 
 
@@ -132,6 +133,15 @@ def mat(col, k):
         if k in (2, 3, 23, 38, 63, 66):
             bs.inputs["Metallic"].default_value = 0.73
         bs.inputs["Roughness"].default_value = 0.29 if k in (1, 2, 3, 19) else 0.68
+        if k in (90, 94, 96, 99):
+            bs.inputs["Metallic"].default_value = 0.9
+            bs.inputs["Roughness"].default_value = 0.21
+        if k in (91, 97, 98):
+            bs.inputs["Coat Weight"].default_value = 0.65
+            bs.inputs["Roughness"].default_value = 0.27 if k == 91 else 0.12
+        if k in (97, 98):
+            bs.inputs["Transmission Weight"].default_value = 0.46 if k == 97 else 0.88
+            bs.inputs["IOR"].default_value = 1.49
         if 81 <= k <= 89:
             # Nickel, brass, relief, lacquer, tinted glass, chrome and soft trim.
             bs.inputs["Metallic"].default_value = (
@@ -855,13 +865,15 @@ def plant(x, y, z, s):
 if private:
     plant(-2.505 if sergey else -2.282, 2.248, 0.012, 1.13)
 else:
+    import knife, spectacles
     from winter import build as build_winter
 
-    def winter_part(name):
+    def shared_part(name):
         global part
         part = name
 
-    build_winter(winter_part, grid, rod, cyl, ring, soft)
+    build_winter(shared_part, grid, rod, cyl, ring, soft)
+    knife.build(shared_part, grid)
 part = "Портрет судьи"
 # The left bay on the east wall, viewed from the room. Screen right is -Y.
 cy, cz = 0.69, 2.05
@@ -980,9 +992,11 @@ for x, y, z, w, h, col in book_rows(yc):
     box(col, x + 0.126, y + w / 2, z + 0.03 + h / 2, 0.252, w - 0.003, h, 5)
     for off in [0.045, h - 0.052]:
         box(gold, x - 0.001, y + w / 2, z + 0.03 + off, 0.004, w * 0.82, 0.006, 2)
-for j in [-1, 1]:
-    box("6a3e24", 2.596, yc + 0.406 * j, 0.441, 0.067, 0.803, 0.592, 1)
-    soft(gold, 2.54, yc + 0.095 * j, 0.493, 0.05, 0.04, 0.04, 2, 1, m=12)
+if not private:
+    part = "Дверцы нижней полки"
+    spectacles.doors(box, rod, soft, gold, yc)
+    part = "Розовые очки"
+    spectacles.build(grid)
 part = "Альбом корешей"
 # The gap in the second row, with the gilded spine just past the shelf edge.
 # Material 9 lets the viewer lift this whole volume out while reading.
@@ -1318,6 +1332,14 @@ for (label, c, k), items in sorted(groups.items(), key=lambda item: item[0][2]):
     if k in (8, 37, 38, 71, 74):
         ob.visible_shadow = False
     sc.collection.objects.link(ob)
+    if 97 <= k <= 99:
+        # Keep a single local-space mesh per finish. All pairs share its data.
+        for i, (x, y, z, angle) in enumerate(spectacles.layout()):
+            instance = ob.copy() if i else ob
+            if i:
+                sc.collection.objects.link(instance)
+            instance.location = (x, y, z)
+            instance.rotation_euler.z = angle
     if (private and label == "Дверь") or (kirill and label == "Дверь • Кирилл"):
         continue  # The browser shares one moving door between the two spaces.
     a = np.empty((len(p), 12), dtype="f")
