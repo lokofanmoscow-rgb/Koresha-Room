@@ -4,6 +4,7 @@ import {
   duration as signalDuration,
 } from "./terminal.js";
 import { createLift } from "./lift.js";
+import { createRunner } from "./runner.js";
 import { upperAudio, liftEffects } from "./upper-audio.js";
 import { mazeSound, mazeShader, seam, eastWindow } from "./backrooms.js";
 import * as T from "three";
@@ -33,6 +34,7 @@ const catView = 56;
 let renderer,
   cat,
   lift,
+  runner,
   catElapsed = 0,
   room,
   anim,
@@ -975,6 +977,7 @@ function showFloor() {
 }
 function switchRoom(index) {
   if (active === 5) {
+    runner.reset();
     lift.hide();
     upperMusic?.release();
     effects?.stop();
@@ -982,7 +985,10 @@ function switchRoom(index) {
   }
   active = index;
   showRooms([index]);
-  if (index === 5) lift.update(0, x, y);
+  if (index === 5) {
+    renderer.compile(runner.mesh, camera, scene);
+    lift.update(0, x, y);
+  }
   showFloor();
   document.body.classList.toggle("backrooms", index === 5);
   $("#returnToTape").hidden = index !== 5;
@@ -1713,6 +1719,7 @@ function liftFrame(dt) {
   );
   if (ride) {
     if (!moving) {
+      runner.reset();
       if (mazeEnabled && !trip.ride.down) upperMusic?.prepare();
       resetControls();
       manual();
@@ -1792,7 +1799,16 @@ function frame(t) {
     }
     if (!crossing && !seated && !drinking && !resting && !lift.trip.ride)
       walk(dt);
-    if (active === 5) liftFrame(elapsed);
+    if (active === 5) {
+      liftFrame(elapsed);
+      if (
+        !lift.trip.upper &&
+        !lift.trip.ride &&
+        (dirty || runner.mesh.visible)
+      ) {
+        if (runner.update(t / 1000, position(), camera.aspect)) dirty = true;
+      }
+    }
     if (dirty) draw();
   }
   requestAnimationFrame(frame);
@@ -1844,6 +1860,10 @@ function portraitView() {
 
 function show(type, id) {
   keys.clear();
+  if (active === 5 && runner.mesh.visible) {
+    runner.reset();
+    draw();
+  }
   $("#instructions").hidden = type !== "help";
   photo.hidden = type === "help";
   photo.replaceChildren();
@@ -1894,6 +1914,7 @@ $("#returnToTape").onclick = () => {
   keys.clear();
   touchX = touchY = 0;
   if (lift.trip.upper || lift.trip.ride) switchRoom(5);
+  runner.reset();
   go(53, true);
 };
 const modeKey = "koresha.follow";
@@ -2405,6 +2426,7 @@ async function start() {
     sixth,
     kitten,
     liftData,
+    runnerData,
     ...textures
   ] = await Promise.all([
     prepareBook(art).then(done),
@@ -2417,6 +2439,7 @@ async function start() {
     geometryBytes("kirill.bin?v=35"),
     geometryBytes("cat.bin?v=38"),
     geometryBytes("lift.bin?v=39"),
+    geometryBytes("runner.bin?v=44"),
     ...maps.map(async (name) => {
       const path = art(name);
       const t = await loader.loadAsync(
@@ -2438,6 +2461,7 @@ async function start() {
     rooms.push(decode(gunzipSync(bytes), local, index));
   });
   room = rooms[0];
+  runner = createRunner(gunzipSync(runnerData), rooms[5]);
   lift = createLift(
     JSON.parse(new TextDecoder().decode(gunzipSync(liftData))),
     cat.makeGiant(),
