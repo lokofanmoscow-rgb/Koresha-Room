@@ -1,6 +1,6 @@
 import * as T from "three";
 import { seam } from "./backrooms.js";
-import { Glimpses, occlusion, speed, start } from "./glimpse.js";
+import { Glimpses, occlusion, scale, speed } from "./glimpse.js";
 
 // Model space is +X along the sprint. The cut is just inside the shadow
 // cast by the corner. Depth testing draws the actual wallpaper in front.
@@ -86,16 +86,17 @@ export function createRunner(bytes, maze) {
       ${cut}
       void main(){
         clipCorner();
-        float r=length(local.xy*vec2(.88,2.4));
-        gl_FragColor=vec4(.04,.023,.01,.46*(1.-smoothstep(.0,1.,r)));
+        float r=length(local.xy*vec2(2.,3.1));
+        gl_FragColor=vec4(.04,.023,.01,.25*(1.-smoothstep(.0,1.,r)));
       }
     `,
   });
   const mesh = new T.Mesh(geometry, wire);
+  mesh.scale.setScalar(scale);
   // Positions are in tenths of a millimetre until the shader poses them.
   mesh.frustumCulled = false;
   mesh.raycast = () => {};
-  const contact = new T.Mesh(new T.PlaneGeometry(2.4, 0.86), shadow);
+  const contact = new T.Mesh(new T.PlaneGeometry(1, 0.66), shadow);
   contact.position.z = 0.006;
   contact.raycast = () => {};
   mesh.add(contact);
@@ -118,12 +119,12 @@ export function createRunner(bytes, maze) {
       return changed;
     }
     const age = now - events.since;
-    const distance = start + age * speed;
+    const distance = run.start + age * speed;
     mesh.visible = true;
     mesh.position.set(run.x + distance * run.dx, run.y + distance * run.dy, 0);
     mesh.rotation.z = Math.atan2(run.dy, run.dx);
     const [limit, tilt] = occlusion(run, x, y);
-    uniforms.edge.value.set(limit - distance, tilt);
+    uniforms.edge.value.set((limit - distance) / scale, tilt);
 
     // Samples include a duplicate first pose for seamless interpolation.
     const frame = (age * 60) % samples;

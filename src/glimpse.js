@@ -2,9 +2,9 @@
 // are in the same XY space as the Blender floor plan and its colliders.
 const { abs, min, max, hypot, cos, sin, tan, PI } = Math;
 const gap = 0.6;
-export const start = -1.78;
-export const speed = 8.25;
-export const duration = 0.45;
+export const scale = 0.76;
+export const speed = 8.25 * scale;
+export const duration = 0.18;
 
 // Segment vs. the plan rectangles, including the pile of furniture.
 export function blocked(walls, x, y, u, v) {
@@ -73,14 +73,19 @@ function screen(eye, x, y) {
     : (u * eye.fy - v * eye.fx) / (forward * eye.width);
 }
 
+// Intersection of the sightline grazing the corner with the runner's path.
+function cornerEdge(depth, across) {
+  return (gap * across) / (depth - gap);
+}
+
 // The advancing silhouette is swallowed by the wall's actual shadow line.
 // Trim anything beyond it so even a narrow pillar can't reveal a hand on
 // the opposite side. Recompute while the player continues moving.
 export function occlusion(run, x, y) {
   const u = run.x - x,
     v = run.y - y;
-  const slope = (u * run.dx + v * run.dy) / (u * run.fx + v * run.fy - gap);
-  return [slope * gap + 0.045, slope * run.side];
+  const edge = cornerEdge(u * run.fx + v * run.fy, u * run.dx + v * run.dy);
+  return [edge + 0.045, (edge / gap) * run.side];
 }
 
 export class Glimpses {
@@ -137,14 +142,20 @@ export class Glimpses {
         v = run.y - y;
       const depth = u * fx + v * fy,
         across = u * dx + v * dy;
-      if (depth < 7.7 || depth > 24 || across < 0.95 || across > depth * 0.64)
+      if (depth < 8.75 || depth > 24 || across < 0.95 || across > depth * 0.64)
         continue;
       if (this.last && hypot(run.x - this.last.x, run.y - this.last.y) < 5)
         continue;
+      // Only a trailing arm and leg should still be outside the corner.
+      // A fixed world offset exposes much more of the body at an angle.
+      const start = cornerEdge(depth, across) - 0.11;
       const sx = run.x + dx * start,
         sy = run.y + dy * start;
-      const mx = run.x - dx * 0.65,
-        my = run.y - dy * 0.65;
+      const mx = sx - dx * 0.5,
+        my = sy - dy * 0.5;
+      // Reject close-ups, including when zoomed into a far corridor.
+      const forward = (sx - x) * eye.fx + (sy - y) * eye.fy;
+      if (forward * height < 4.9) continue;
       const at = screen(eye, sx, sy);
       if (abs(at) > 0.84 || abs(screen(eye, mx, my)) > 0.91) continue;
       const revealed = blocked(this.walls, before.x, before.y, sx, sy);
@@ -161,7 +172,7 @@ export class Glimpses {
         abs(depth - 14) * 0.04 +
         this.random() * 0.42;
       if (score > best) {
-        this.run = run;
+        this.run = { ...run, start };
         best = score;
       }
     }

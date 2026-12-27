@@ -7,7 +7,7 @@ import {
   Glimpses,
   blocked,
   occlusion,
-  start,
+  scale,
   duration,
   speed,
 } from "../src/glimpse.js";
@@ -51,7 +51,7 @@ for (const [fps, aspect, fov] of [
           first = now;
           corner = run;
           assert.ok(now > 7.5 && now <= 8);
-          assert.ok(Math.hypot(run.x - x, run.y - y) > 7.5);
+          assert.ok(Math.hypot(run.x - x, run.y - y) > 8.7);
           const hidden = (distance) =>
             blocked(
               walls,
@@ -61,9 +61,12 @@ for (const [fps, aspect, fov] of [
               run.y + run.dy * distance,
             );
           const [limit] = occlusion(run, x, y);
-          assert.equal(hidden(start), false);
+          assert.equal(hidden(run.start), false);
+          // The head and shoulders are already around the corner on frame one.
+          assert.equal(hidden(run.start + 0.2 * scale), true);
           assert.equal(hidden(limit), true);
-          assert.ok((limit - start) / speed < duration);
+          assert.ok((limit - run.start) / speed < 0.03);
+          assert.ok(duration < 0.2);
         }
         if (corner) assert.equal(run, now - first < duration ? corner : null);
       }
@@ -72,6 +75,21 @@ for (const [fps, aspect, fov] of [
     },
   );
 }
+
+test("When zoomed in, only distant corners qualify for a glimpse", () => {
+  const g = new Glimpses(walls, () => 0.5);
+  let frame = 0;
+  for (const [x, y, yaw] of east(60)) {
+    const now = frame++ / 60;
+    const run = g.update(now, x, y, yaw, 0, 31, 1.56);
+    if (!run || now !== g.since) continue;
+    const forward = -(run.x - x) * Math.sin(yaw) - (run.y - y) * Math.cos(yaw);
+    const apparentHeight =
+      (2.38 * scale) / (2 * forward * Math.tan((31 * Math.PI) / 360));
+    assert.ok(apparentHeight < 0.19);
+  }
+  assert.ok(g.last);
+});
 
 test("Standing still and spinning does not summon the runner, even after a walk", () => {
   const g = new Glimpses(walls, () => 0.5);
@@ -129,6 +147,8 @@ test("The packed runner animates, hides with its shadow and resets on leaving", 
   const maze = new Group();
   maze.userData.walls = walls;
   const runner = createRunner(asset("runner.bin"), maze);
+  assert.ok(scale < 0.8);
+  assert.deepEqual(runner.mesh.scale.toArray(), [scale, scale, scale]);
   let frame = 0,
     firstPose;
   for (const [x, y, yaw] of east(20)) {
