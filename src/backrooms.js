@@ -176,6 +176,21 @@ export const mazeShader = `
    vec3 col=C;
    vec3 extra=vec3(0.);
    float grain=.011;
+   #if K==63
+     // Clear glass facing wallpaper. The ceiling light reflection slides
+     // independently of the shadow the frame casts on the paper behind.
+     vec3 r=reflect(-v,n);
+     float reach=5.*C.r/max(.01,dot(r,n));
+     vec2 hit=reach*vec2(dot(r.xy,vec2(n.y,-n.x)),r.z);
+     vec2 gap=abs(hit-(U-.5)*10.);
+     float d=max(gap.x,gap.y);
+     float gleam=1.-smoothstep(.14,.24,d);
+     float bloom=exp(-2.8*d);
+     float dust=texture2D(pic,vec2(local.x+local.y,local.z)*1.3).r;
+     vec3 shine=mix(vec3(.25,.28,.22),vec3(1.,.88,.59),gleam+.34*bloom);
+     gl_FragColor=vec4(shine,.16+.46*gleam+.19*bloom+.18*fres+.12*(dust-.7));
+     return;
+   #endif
    #if K==52
      vec2 st=vec2(local.x+local.y,local.z);
      vec2 uv=st/1.59;

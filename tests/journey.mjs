@@ -352,3 +352,27 @@ test("All six echoes have a walkable threshold and a solid back wall", () => {
     assert.ok(Math.hypot(x - start[0], y - start[1]) <= 7.01);
   }
 });
+
+test("Only the shared room echo still has the central table obstacle", () => {
+  const bytes = asset("backrooms.bin");
+  const [nv, nq] = new Uint32Array(bytes.slice(0, 8).buffer);
+  const walls = new Float32Array(bytes.slice(8 + nv * 26 + nq * 6).buffer);
+  // Cross in front of the former table positions, in each room's local X.
+  // The shortened passage at Slava's and the bent bed must still be walkable.
+  for (const [u, v, south, hasTable] of [
+    [-15, -3.4, true, true],
+    [20, -3.4, true, false],
+    [-27.4, 6, false, false],
+    [-27.4, 17, false, false],
+    [-27.4, 27, false, false],
+    [-27.4, 43, false, false],
+  ]) {
+    const trip = new Journey(level);
+    const dx = south ? 0.05 : 0, dy = south ? 0 : -0.05;
+    let x = seam.x - u - dx * 14, y = seam.y - v - dy * 14;
+    const start = [x, y];
+    for (let i = 0; i < 28; i++) [x, y] = trip.move(x, y, dx, dy, walls);
+    const travelled = Math.hypot(x - start[0], y - start[1]);
+    assert.ok(hasTable ? travelled < 0.7 : travelled > 1.39, [u, v].join());
+  }
+});

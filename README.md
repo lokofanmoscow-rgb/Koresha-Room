@@ -34,7 +34,9 @@
 
 Слева от портрета Сергея на стене есть [синий контур](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=sergey-wall&v=46). Пройдите между полосами, чтобы попасть в [Закулисье](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=backrooms&v=46). У горы мебели можно обойти завал с двух сторон. Справа от входа находится [длинный коридор](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=backrooms-hall&v=46) с [боковым проходом](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=backrooms-side&v=46). Для выхода пройдите через синий контур в обратном направлении. Если потерялись, откройте «?» и нажмите «Вернуться к синему контуру».
 
-Вдоль южной стены по обе стороны от синего контура спрятаны копии комнат [корешей](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=echo-friends) и [Валеры](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=echo-valera). Вдоль западной стены от входа к дальним колоннам идут комнаты [Дамира](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=echo-damir), [Славы](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=echo-slava), [Сергея](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=echo-sergey) и [Кирилла](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=echo-kirill). Из каждой можно выйти через тот же открытый проход. Двери без ручек глухие. Предметы в копиях неподвижны, все действия доступны в исходных комнатах.
+Вдоль южной стены по обе стороны от синего контура спрятаны копии комнат [корешей](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=echo-friends&v=48) и [Валеры](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=echo-valera&v=48). Вдоль западной стены от входа к дальним колоннам идут комнаты [Дамира](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=echo-damir&v=48), [Славы](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=echo-slava&v=48), [Сергея](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=echo-sergey&v=48) и [Кирилла](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=echo-kirill&v=48). Из каждой можно выйти через тот же открытый проход. В копиях мебель неподвижна. Все действия с ней доступны в исходных комнатах.
+
+В общей комнате край круглого стола уходит в ковролин. У Валеры стеллаж врастает в потолок, а у Дамира дверцы шкафа уменьшаются к углу. Единственный в этих шести копиях проигрыватель находится у Славы. У Сергея из стены торчит кресло, у Кирилла кровать загибается вверх. За стёклами в этих комнатах видны жёлтые обои.
 
 Иногда при повороте вдалеке мелькает тёмная фигура. Примерно половина силуэта уже за углом, а через долю секунды там пусто. Фигура прячется только за длинными стенами.
 
@@ -155,6 +157,13 @@ python3 src/pack.py --backrooms
 ```
 
 Цикл сохраняет мебель в `build/echo-*.npz`. Затем `src/backrooms.py` создаёт `build/Закулисье.blend` с упакованными текстурами и рассчитанным освещением. Скрипт `src/pack.py` собирает `docs/backrooms.bin` с геометрией, цветами и границами препятствий. В Blender при редактировании мебели или ламп выключите «Браузерный свет» в пользовательских свойствах сцены, чтобы использовать физическое освещение Cycles. Для сборки только модели без расчёта освещения можно опустить `-- --bake`.
+
+Проверить состав мебели и наличие стены за каждым стеклом можно после сборки сцены. Тесты игры отдельно проверяют проходы и столкновения в готовой веб-модели.
+
+```sh
+blender -b build/Закулисье.blend -t 3 --python-exit-code 1 -P tests/echoes.py
+node --test tests/*.mjs
+```
 
 Чтобы собрать фигуру и анимацию бега, выполните `blender -b --python-exit-code 1 -P src/runner.py`. Скрипт создаёт `build/За поворотом.blend` и `docs/runner.bin`. В браузере `src/glimpse.js` выбирает укрытие по границам стен и направлению взгляда игрока, а `src/runner.js` воспроизводит анимацию.
 

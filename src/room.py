@@ -1315,6 +1315,7 @@ if private:
 echo = "--echo" in sys.argv
 if echo:
     from echoes import FURNITURE
+    room = next((name for name in FURNITURE if "--" + name in sys.argv), "room")
     furniture = {}
 verts = []
 faces = []
@@ -1350,7 +1351,7 @@ for (label, c, k), items in sorted(groups.items(), key=lambda item: item[0][2]):
         else:
             p[:, 0] += -1.25 if slava else 0.29
     if echo:
-        if label.startswith(FURNITURE):
+        if label.startswith(FURNITURE[room]):
             furniture[label + "|" + c + "|" + str(k)] = (p, n, idx)
         continue
     me = bpy.data.meshes.new(label)
@@ -1384,12 +1385,12 @@ for (label, c, k), items in sorted(groups.items(), key=lambda item: item[0][2]):
     faces.append(idx + count)
     count += len(p)
 if echo:
-    room = next((arg[2:] for arg in sys.argv if arg in
-                 ("--valera", "--damir", "--slava", "--sergey", "--kirill")), "room")
-    np.savez(out / ("echo-" + room + ".npz"), **{
-        key + "|" + field: value for key, arrays in furniture.items()
-        for field, value in zip("pnq", arrays)
-    })
+    arrays = {
+        key + "|" + field: value
+        for key, values in furniture.items()
+        for field, value in zip("pnq", values)
+    }
+    np.savez(out / ("echo-" + room + ".npz"), **arrays)
     sys.exit(0)
 with open(out / "mesh.bin", "wb") as f:
     np.array([count, sum(map(len, faces))], dtype="i").tofile(f)

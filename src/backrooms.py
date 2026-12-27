@@ -34,6 +34,7 @@ rng = random.Random(5667)
 H = 3.12
 # Material ids 51–61: tape, wallpaper, carpet, grid, diffusers, wood,
 # upholstery, enamel, brass, patterned cloth, dark glass.
+# Layer 63 is clear glass over the maze wallpaper.
 texture = {
     52: ("flock.webp", 1.59),
     53: ("pile.webp", 2.4),
@@ -531,6 +532,9 @@ def material(c, k):
         59: 0.32,
         61: 0.18,
     }.get(k, 0.84)
+    if k == 63:
+        glass = nd.new("ShaderNodeBsdfTransparent")
+        link(glass.outputs[0], nd.get("Material Output").inputs[0])
     if k == 53:
         bs.inputs["Sheen Weight"].default_value = 0.18
     if k == 59:
@@ -592,6 +596,15 @@ for (name, c, k), items in sorted(groups.items(), key=lambda item: item[0][2]):
     a[:, 3:6] = n
     a[:, 6:8] = uv if k == 55 else 0
     a[:, 8:11] = list(bytes.fromhex(c))
+    if k == 63:
+        # Encode pane-to-lamp vectors in maze coordinates. U holds the
+        # horizontal and vertical offsets, tint.r the depth from the glass.
+        fixtures = np.asarray(lights)[:, :3]
+        lamp = fixtures[np.linalg.norm(fixtures - p.mean(axis=0), axis=1).argmin()]
+        delta = lamp - p
+        a[:, 6] = 0.5 + (delta[:, 0] * n[:, 1] - delta[:, 1] * n[:, 0]) / 10
+        a[:, 7] = 0.5 + delta[:, 2] / 10
+        a[:, 8] = np.abs(np.sum(n * delta, axis=1)) * 255 / 5
     a[:, 11] = k
     ranges.append((me, count))
     verts.append(a)
@@ -640,6 +653,8 @@ if "--bake" in sys.argv:
         rgba[:, :3] = np.power(colors[start : start + len(me.vertices)], 2.2)
         light.data.foreach_set("color", rgba.ravel())
     for (col, k), mat in materials.items():
+        if k == 63:
+            continue
         nodes = mat.node_tree.nodes
         link = mat.node_tree.links.new
         bs = nodes.get("Principled BSDF")

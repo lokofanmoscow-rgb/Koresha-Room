@@ -562,7 +562,8 @@ function decode(bytes, textures, index) {
       k = layer[j];
     if (k !== prev) {
       geometry.addGroup(i * 6, 0, materials.length);
-      const glass = k === 68 || k === 85 || k === 98 || (maze && k === 109);
+      const glass =
+        k === 68 || k === 85 || k === 98 || (maze && (k === 63 || k === 109));
       materials.push(
         new T.ShaderMaterial({
           vertexShader,
@@ -934,12 +935,12 @@ function pose(i) {
       thin ? 68 : 49,
     ],
     // Inside the six recessed doorways.
-    [seam.x + 13.45, seam.y + 1.45, 1.48, 0.47, -0.24, thin ? 99 : 74],
-    [seam.x - 18.45, seam.y + 1.45, 1.48, -0.42, -0.24, thin ? 99 : 74],
-    [seam.x + 25.45, seam.y - 7.45, 1.48, PI / 2 - 0.32, -0.24, thin ? 99 : 74],
-    [seam.x + 25.45, seam.y - 15.35, 1.48, PI / 2 + 0.58, -0.24, thin ? 99 : 74],
-    [seam.x + 25.45, seam.y - 28.45, 1.48, PI / 2 - 0.54, -0.24, thin ? 99 : 74],
-    [seam.x + 25.45, seam.y - 41.65, 1.48, PI / 2 + 0.55, -0.24, thin ? 99 : 74],
+    [seam.x + 13.45, seam.y + 1.45, 1.48, 0.49, -0.13, thin ? 99 : 71],
+    [seam.x - 18.45, seam.y + 1.45, 1.48, -0.58, -0.085, thin ? 96 : 72],
+    [seam.x + 25.45, seam.y - 7.45, 1.48, PI / 2 - 0.38, -0.105, thin ? 96 : 68],
+    [seam.x + 25.45, seam.y - 15.35, 1.48, PI / 2 + 0.39, -0.17, thin ? 96 : 64],
+    [seam.x + 25.45, seam.y - 28.45, 1.48, PI / 2 - 0.69, -0.118, thin ? 97 : 70],
+    [seam.x + 25.45, seam.y - 41.65, 1.48, PI / 2 + 0.43, -0.15, thin ? 99 : 71],
   ];
   return poses[i];
 }
@@ -2446,7 +2447,7 @@ async function start() {
     geometryBytes("damir.bin?v=30"),
     geometryBytes("slava.bin?v=35"),
     geometryBytes("sergey.bin?v=23"),
-    geometryBytes("backrooms.bin?v=47"),
+    geometryBytes("backrooms.bin?v=48"),
     geometryBytes("kirill.bin?v=35"),
     geometryBytes("cat.bin?v=38"),
     geometryBytes("lift.bin?v=39"),
