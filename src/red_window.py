@@ -93,6 +93,14 @@ class Batch:
         p[:, 0] += X + setback
         p[:, 1] = Y - p[:, 1]
         colors = np.clip(np.asarray(self.colors), 0, 255)
+        if setback:
+            # Bake the distant red haze once, shared by Blender and WebGL.
+            # The observer can only look out from this one window.
+            radius = np.hypot(p[:, 0] - X, p[:, 1] - Y)
+            clear = np.exp(-np.square(np.maximum(radius - 35, 0) / 77))
+            height = np.clip((p[:, 2] - GROUND) / 34, 0, 1)
+            haze = (68, 13, 17) - height[:, None] * (45, 6, 8)
+            colors = (colors - haze) * clear[:, None] + haze
         me = bpy.data.meshes.new(self.name)
         me.from_pydata(p.tolist(), [], np.arange(len(p)).reshape(-1, 4).tolist())
         me.update()
@@ -225,6 +233,14 @@ def frame():
 # Only the exterior changes level. The player still stands on the carpet.
 GROUND = Z - 12.0
 SETBACK = 2.24
+SKY_RADIUS = 200
+
+
+def bend(x):
+    # Both ends arc away behind the buildings. Ease into each turn and
+    # continue along its tangent so the carriageway doesn't flare out.
+    t = max(0, abs(x) - (46 if x > 0 else 51))
+    return (t * t if t < 54 else 108 * (t - 27)) / 144
 
 
 def highway(rng):
@@ -234,7 +250,9 @@ def highway(rng):
     def patch(x, y, w, d, h, col):
         road.quad((x, y, h), (x + w, y, h), (x + w, y + d, h), (x, y + d, h), col)
 
-    road.slab(0, 7.0, z - 0.20, 86, 20, 0.14, (61, 6, 9))
+    # A continuous ground plane runs under every block and past the sky.
+    r = SKY_RADIUS
+    patch(-r, -SETBACK, 2 * r, r + SETBACK, z - 0.13, (61, 6, 9))
     # Poured concrete footpath, bevelled kerbs and edge drains.
     for i in range(-28, 28):
         x = i * 1.52
@@ -256,6 +274,22 @@ def highway(rng):
                 patch(
                     x - 0.295 + j * 0.048, 8.925, 0.013, 0.15, z + 0.024, (112, 26, 21)
                 )
+    # Beyond the detailed sidewalk the kerbs and all four markings follow
+    # the same stations along the curve. Use longer spans in the distance.
+    stations = [42 + 1.52 * i for i in range(62)]
+    for sign, start in [(-1, 28.5 * 1.52), (1, 27.5 * 1.52)]:
+        for a, b in pairwise([start, *stations[1:]]):
+            for y, width, h, color in [
+                (-2.24, 4.27, 0.118, (122, 18, 19)),
+                (2.02, 0.14, 0.101, (230, 52, 45)),
+                (9.08, 0.14, 0.101, (230, 52, 45)),
+                (9.21, 1.14, 0.118, (124, 19, 19)),
+            ]:
+                x = min(sign * a, sign * b)
+                patch(x, y, b - a, width, z + h, tint(color, 0.96 + 0.07 * sin(a * 2)))
+    xs = [-x for x in reversed(stations[1:])]
+    xs.extend(i * 0.62 for i in range(-68, 69))
+    xs.extend(stations[1:])
     for j in range(8):
         y = 2 + j * 0.92
 
@@ -267,19 +301,20 @@ def highway(rng):
                 * (0.95 + 0.05 * cos(x * 2)),
             )
 
-        for i in range(-68, 68):
-            a = i * 0.62
-            b = a + 0.62
+        for a, b in pairwise(xs):
             patch(
                 a,
                 y,
-                0.62,
+                b - a,
                 0.92,
                 z,
                 [lit(a, y), lit(b, y), lit(b, y + 0.92), lit(a, y + 0.92)],
             )
     for y in (2.43, 5.65, 5.87, 8.768):
         patch(-42, y, 84, 0.104, z + 0.009, (251, 147, 123))
+        for a, b in pairwise(stations):
+            for x in [-b, a]:
+                patch(x, y, b - a, 0.104, z + 0.009, (251, 147, 123))
     for i in range(-28, 29):
         road.slab(i * 1.5, 5.816, z + 0.02, 0.08, 0.063, 0.026, (250, 127, 82))
 
@@ -312,15 +347,12 @@ def highway(rng):
         )
         return tint((234, 32, 44), max(0.04, shade * f * 1.35 * exp(-0.23 * (y - 10))))
 
+    outer = [96 * 0.34 + 1.36 * i for i in range(1, 21)] + stations[13:]
+    verge = [-x for x in reversed(outer)] + [i * 0.34 for i in range(-96, 97)] + outer
     for j in range(26):
         y = 10.14 + j * 0.47
-        for i in range(-96, 96):
-            corners = [
-                (i * 0.34, y),
-                ((i + 1) * 0.34, y),
-                ((i + 1) * 0.34, y + 0.47),
-                (i * 0.34, y + 0.47),
-            ]
+        for a, b in pairwise(verge):
+            corners = [(a, y), (b, y), (b, y + 0.47), (a, y + 0.47)]
             road.quad(
                 *[(x, d, hill(x, d)) for x, d in corners],
                 [light(x, d) for x, d in corners],
@@ -338,6 +370,8 @@ def highway(rng):
             (x + dx - 0.002, y, h + size),
             [tint(col, 0.18)] * 2 + [col] * 2,
         )
+    # Leave the first quad (the ground beneath the city) level and straight.
+    road.points[4:] = [(x, y + bend(x), h) for x, y, h in road.points[4:]]
     yield road
 
     sign = Batch("Дорожный знак • левый поворот")
@@ -518,13 +552,81 @@ def city(rng):
         (-12, 33, 0.28, 10, 9, 12, 1.4, 0.74),
         (1.1, 32, 0.48, 15.5, 11, 13, 1.48, 0.93),
         (16, 39, -0.16, 14, 11, 11, 1.49, 0.78),
-        (-41, 15, -0.48, 12, 12, 10, 1.6, 0.78),
+        (-41, 17.5, -0.48, 12, 12, 10, 1.6, 0.78),
         (27, 13, 0.4, 14, 12, 10, 1.68, 0.7),
     ]:
         x, y, a, w, d, floors, pitch, ratio = data
         tower(x + 2.7, y, a, w, d, floors, pitch + (1.14 if y < 30 else 0.65), ratio)
     yield shell
     yield windows
+
+
+def outskirts(rng):
+    """Successive, cheaper rows of offices visible along either shoulder."""
+    walls = Batch("Дальние кварталы • силуэты")
+    lights = Batch("Дальние кварталы • окна", 107)
+
+    def block(side, x, y, w, d, floors):
+        cx = side * (x + w / 2)
+        cy = y + d / 2
+        roof = GROUND + floors * 2.85
+        walls.slab(cx, cy, (GROUND + roof) / 2, w, d, roof - GROUND, (24, 13, 16))
+        walls.slab(cx, cy, roof, w + 0.3, d + 0.3, 0.24, (48, 24, 24))
+        walls.slab(cx, cy, roof + 0.72, w * 0.6, d * 0.55, 1.44, (26, 15, 17))
+        # Two visible facades. Omit blinds, interiors and unlit panes.
+        for end, length in [(True, d), (False, w)]:
+            for floor in range(1, floors):
+                if rng.random() < 0.31:
+                    continue
+                z = GROUND + 2.85 * floor + 0.76
+                color = tint((237, 211, 170), rng.uniform(0.38, 1) * min(1, floor / 4))
+                bays = round(length / 1.65)
+                for i in range(bays):
+                    if rng.random() < 0.22:
+                        continue
+                    a, b = i * length / bays + 0.08, (i + 1) * length / bays - 0.08
+                    if end:
+                        u = v = side * (x - 0.14)
+                        l, r = y + a, y + b
+                    else:
+                        u, v = side * (x + a), side * (x + b)
+                        l = r = y - 0.14
+                    lights.quad(
+                        (u, l, z),
+                        (v, r, z),
+                        (v, r, z + 1.39),
+                        (u, l, z + 1.39),
+                        tint(color, rng.uniform(0.78, 1.12)),
+                    )
+
+    for side in (-1, 1):
+        # The first corner hides the entire road cross-section beyond the
+        # bend, even from the far edge of the opposite pane.
+        block(side, 45, 13, 14, 15, rng.randint(6, 9))
+        block(side, 62, 19, 14, 18, rng.randint(8, 11))
+        block(side, 80, 33, 17, 15, rng.randint(5, 9))
+        block(side, 86, -2, 12, 6, rng.randint(6, 10))
+        block(side, 103, 1, 14, 14, rng.randint(10, 14))
+        block(side, 121, 3, 12, 21, rng.randint(7, 11))
+
+    # Overlapping silhouettes form a continuous skyline. The last row
+    # extends past both tangents to the wall, including the side panes.
+    for i in range(-13, 14):
+        a = i * pi / 26
+        radius = rng.uniform(154, 164)
+        h = rng.uniform(19, 58)
+        walls.slab(
+            radius * sin(a),
+            radius * cos(a),
+            GROUND + h / 2 - 0.15,
+            22,
+            16,
+            h + 0.3,
+            (13, 7, 11),
+            -a,
+        )
+    yield walls
+    yield lights
 
 
 def sky(rng):
@@ -535,20 +637,20 @@ def sky(rng):
         return Vector((cos(h) * sin(a), cos(h) * cos(a), sin(h)))
 
     for i in range(-20, 20):
-        for j in range(-8, 10):
+        for j in range(-1, 10):
             corners = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
-            coords = [point(a * 0.08, h * 0.157) * 62 for a, h in corners]
+            coords = [point(a * 0.08, h * pi / 20) * SKY_RADIUS for a, h in corners]
             sky.quad(
                 *coords,
                 [
-                    tint((46, 13, 16), 0.20 + 0.80 * exp(-2.2 * abs(p.z) / 62))
+                    tint((46, 13, 16), 0.20 + 0.80 * exp(-2.2 * abs(p.z) / SKY_RADIUS))
                     for p in coords
                 ],
             )
     for i in range(1760):
         a, h = rng.uniform(-1.57, 1.57), rng.uniform(0.06, 1.45)
-        rad = 0.061 + rng.random() ** 3 * 0.173
-        p = point(a, h) * 58
+        rad = (0.061 + rng.random() ** 3 * 0.173) * (SKY_RADIUS - 7) / 58
+        p = point(a, h) * (SKY_RADIUS - 7)
         u = point(a + pi / 2, 0) * rad
         v = point(a, h + pi / 2) * rad
         col = tint((255, 235, rng.randrange(189, 255)), rng.uniform(0.53, 1.12))
@@ -595,7 +697,7 @@ def grove(rng):
             )
 
     def tree(x, y, height, width, lit, detail):
-        base = Vector((x, y, GROUND - 0.14 + min((y - 10) * 0.132, 1.5)))
+        base = Vector((x, y + bend(x), GROUND - 0.14 + min((y - 10) * 0.132, 1.5)))
         top = base + Vector((rand(-0.42, 0.42), rand(-0.32, 0.32), height + 0.26))
         bark = tint((201, 51, 43), lit)
         trunks.pole(base, top, 0.017 * height, 0.028, bark, 8)
@@ -678,6 +780,19 @@ def grove(rng):
         x = rand(-29, 29)
         y = rand(16, 19.8)
         spray(Vector((x, y, GROUND + 1.6)), rand(0.65, 1.42), rand(0.12, 0.48), 12)
+    # Sparser branches along the bends keep the foreground trees unchanged.
+    for side in (-1, 1):
+        for i in range(12):
+            x = side * (26 + 5.3 * i + rand(-0.74, 0.74))
+            y = rand(11.25, 12.35)
+            tree(
+                x,
+                y,
+                rand(4.2, 5.5),
+                rand(1.7, 2.36),
+                rand(0.62, 1.2),
+                11 if i < 5 else 6,
+            )
     yield palm
     yield trunks
     yield leaves
@@ -785,7 +900,12 @@ def build(scene):
     collection = bpy.data.collections.new("За красным окном")
     scene.collection.children.link(collection)
     mats = {}
-    city_blocks = [*highway(rng), *grove(Random(213)), *city(Random(41))]
+    city_blocks = [
+        *highway(rng),
+        *grove(Random(213)),
+        *city(Random(41)),
+        *outskirts(Random(87)),
+    ]
     batches = [*frame(), *city_blocks, *sky(Random(62))]
     for batch in sorted(batches, key=lambda obj: obj.layer):
         if batch.layer not in mats:

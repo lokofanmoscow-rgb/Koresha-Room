@@ -922,6 +922,15 @@ function pose(i) {
       -0.415,
       thin ? 106 : 87,
     ],
+    // Sightline along the road, just to the right of the mullion.
+    [
+      aperture.x + eastWindow.clearance,
+      aperture.y - 0.045,
+      aperture.z,
+      thin ? -0.365 : -0.54,
+      -0.245,
+      thin ? 68 : 49,
+    ],
   ];
   return poses[i];
 }
@@ -959,7 +968,8 @@ function showFloor() {
   const upper = active === 5 && lift.trip.upper;
   rooms[5].visible = active === 5 && !upper;
   scene.background = upper ? whiteBackground : null;
-  camera.far = upper ? 360 : active === 5 ? 80 : 20;
+  // The sky is 200 m beyond the window, the opposite corridor up to 55 m away.
+  camera.far = upper ? 360 : active === 5 ? 270 : 20;
   document.body.classList.toggle("upper", upper);
   document.body.classList.toggle("white", lift.trip.outside);
 }
@@ -2403,7 +2413,7 @@ async function start() {
     geometryBytes("damir.bin?v=30"),
     geometryBytes("slava.bin?v=35"),
     geometryBytes("sergey.bin?v=23"),
-    geometryBytes("backrooms.bin?v=42"),
+    geometryBytes("backrooms.bin?v=43"),
     geometryBytes("kirill.bin?v=35"),
     geometryBytes("cat.bin?v=38"),
     geometryBytes("lift.bin?v=39"),
@@ -2501,6 +2511,7 @@ async function start() {
     "backrooms-lift": [5, 82],
     "backrooms-window": [5, 87],
     "backrooms-city": [5, 88],
+    "backrooms-bend": [5, 89],
     numbered: [5, 83],
     white: [5, 84],
     madara: [1, 85],

@@ -5,7 +5,7 @@ import { gunzipSync } from "fflate";
 import { Journey } from "../src/journey.js";
 import { createLift } from "../src/lift.js";
 import { createCat } from "../src/cat.js";
-import { seam } from "../src/backrooms.js";
+import { eastWindow, seam } from "../src/backrooms.js";
 const asset = (name) =>
   gunzipSync(readFileSync(new URL("../docs/" + name, import.meta.url)));
 const level = JSON.parse(new TextDecoder().decode(asset("lift.bin")));
@@ -235,29 +235,93 @@ test("The east passage reaches the window but the glass is impassable", () => {
   assert.ok(Math.abs(x - (seam.x - 23.8)) < 0.001);
 });
 
-test("The three panes overlook a separate street below the canopy", () => {
+function* exteriorQuads() {
   const bytes = asset("backrooms.bin");
   const [nv] = new Uint32Array(bytes.slice(0, 4).buffer);
   // Delta-coded positions in half millimetres, then normals, UVs and tint.
   const xyz = new Int32Array(bytes.buffer, bytes.byteOffset + 8, 3 * nv);
   const layers = bytes.subarray(8 + 22 * nv, 8 + 23 * nv);
   let x = 0,
+    y = 0,
     z = 0,
-    panes = 0,
-    road = 0,
-    crowns = -Infinity;
+    quad = [];
   for (let i = 0; i < nv; i++) {
     x += xyz[i];
+    y += xyz[i + nv];
     z += xyz[i + 2 * nv];
-    if (layers[i] === 109) {
-      panes++;
-      assert.ok(x / 2000 >= 24 && x / 2000 < 24.03);
-      assert.ok(z / 2000 > 0.9 && z / 2000 < 2.14);
+    if (layers[i] < 105) continue;
+    quad.push({ x: x / 2000, y: y / 2000, z: z / 2000 });
+    if (quad.length === 4) {
+      yield [layers[i], quad];
+      quad = [];
     }
-    if (layers[i] === 110) crowns = Math.max(crowns, z / 2000);
-    if (layers[i] === 106 && x > 24 * 2000 && z === -10480 * 2) road++;
+  }
+}
+
+test("The three panes overlook a separate street below the canopy", () => {
+  let panes = 0,
+    road = 0,
+    crowns = -Infinity;
+  for (const [layer, quad] of exteriorQuads()) {
+    for (const { x, z } of quad) {
+      if (layer === 109) {
+        panes++;
+        assert.ok(x >= 24 && x < 24.03);
+        assert.ok(z > 0.9 && z < 2.14);
+      }
+      if (layer === 110) crowns = Math.max(crowns, z);
+      if (layer === 106 && x > 24 && z === -10.48) road++;
+    }
   }
   assert.equal(panes, 12);
   assert.ok(crowns < 1.52 && crowns > -10.48);
   assert.ok(road > 100);
+});
+
+test("Buildings hide both ends of the road and cover the entire horizon", () => {
+  const { x, y, z, half } = eastWindow;
+  const angle = (p, edge) => Math.atan2(p.y - y - edge, p.x - x);
+  const walls = [],
+    road = [];
+  for (const [layer, quad] of exteriorQuads()) {
+    if (layer === 106 && quad.every((p) => p.z === -10.48)) road.push(...quad);
+    const [a, b, c, d] = quad;
+    // Only opaque facades running all the way from street level to above
+    // the frame count. Intersect their angular spans at the two jambs to
+    // obtain the directions blocked from *every* point of the opening.
+    if (
+      layer !== 105 ||
+      Math.max(a.z, b.z) > -10.48 ||
+      Math.min(c.z, d.z) < z + half
+    )
+      continue;
+    const spans = [-half, half].map((s) =>
+      [angle(a, s), angle(b, s)].sort((u, v) => u - v),
+    );
+    const lo = Math.max(spans[0][0], spans[1][0]);
+    const hi = Math.min(spans[0][1], spans[1][1]);
+    walls.push({
+      lo,
+      hi,
+      extent: Math.max(Math.abs(a.y - y), Math.abs(b.y - y)),
+    });
+  }
+  let covered = -Math.PI / 2;
+  for (const { lo, hi } of walls.sort((a, b) => a.lo - b.lo)) {
+    if (lo <= covered) covered = Math.max(covered, hi);
+  }
+  assert.ok(covered >= Math.PI / 2, "gap in the skyline");
+  for (const side of [-1, 1]) {
+    const distance = Math.max(...road.map((p) => side * (p.y - y)));
+    const end = road.filter((p) => side * (p.y - y) === distance);
+    const lo = Math.min(...end.map((p) => angle(p, half)));
+    const hi = Math.max(...end.map((p) => angle(p, -half)));
+    assert.ok(distance > 100 && end.length >= 2);
+    assert.ok(
+      walls.some(
+        (wall) => wall.extent < distance && wall.lo < lo && wall.hi > hi,
+      ),
+      "road end visible beyond the bend",
+    );
+  }
 });
