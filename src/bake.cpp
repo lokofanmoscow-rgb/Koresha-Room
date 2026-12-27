@@ -57,8 +57,8 @@ Vec cross(Vec a, Vec b) {
 Vec origin(Vertex v) {
   Vec p = v.pos + v.n * .002f;
   p.z = clamp(p.z, .001f, 3.116f);
-  p.x = clamp(p.x, -23.999f, 23.999f);
-  p.y = clamp(p.y, .001f, 52.799f);
+  p.x = clamp(p.x, -30.599f, 23.999f);
+  p.y = clamp(p.y, -6.599f, 52.799f);
   return p;
 }
 float panelLight(Vertex v) {

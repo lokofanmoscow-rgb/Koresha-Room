@@ -10,6 +10,7 @@ import sys
 
 root = Path.cwd()
 sys.path.insert(0, str(root / "src"))
+import echoes
 import red_window as street
 from threshold import tape
 from salvage import furnish
@@ -189,12 +190,10 @@ for i in range(-10, 10):
         grid("dbd2a4", np.stack([x, y, np.zeros_like(x)], axis=2), 53)
 pose("Периметр")
 for a, b in [
-    ((-X, 0), (-X, Y)),
     ((-X, Y), (LANDING_X - OPENING, Y)),
     ((LANDING_X + OPENING, Y), (X, Y)),
     ((X, Y), (X, street.Y + street.HALF)),
     ((X, street.Y - street.HALF), (X, 0)),
-    ((X, 0), (-X, 0)),
 ]:
     surface("e0d487", a, b, 0, H)
 
@@ -503,6 +502,7 @@ for x, y in missing:
 pose("Зал")
 before = set(pivots)
 furnish(pose, box, rod, block, grid)
+echoes.build(groups, surface, grid, box, pose, block, lights, H, out)
 # Give each furniture piece a pivot at its original support point.
 parents = {}
 for name in sorted(pivots.keys() - before):

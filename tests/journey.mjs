@@ -325,3 +325,30 @@ test("Buildings hide both ends of the road and cover the entire horizon", () => 
     );
   }
 });
+
+test("All six echoes have a walkable threshold and a solid back wall", () => {
+  const bytes = asset("backrooms.bin");
+  const [nv, nq] = new Uint32Array(bytes.slice(0, 8).buffer);
+  const walls = new Float32Array(bytes.slice(8 + nv * 26 + nq * 6).buffer);
+  for (const [u, v, dx, dy] of [
+    [-13.45, 0.6, 0, 0.08],
+    [18.45, 0.6, 0, 0.08],
+    [-23.4, 7.45, 0.08, 0],
+    [-23.4, 15.35, 0.08, 0],
+    [-23.4, 28.45, 0.08, 0],
+    [-23.4, 41.65, 0.08, 0],
+  ]) {
+    const trip = new Journey(level);
+    const start = [seam.x - u, seam.y - v];
+    let [x, y] = start;
+    const walk = (sign) => {
+      [x, y] = trip.move(x, y, dx * sign, dy * sign, walls);
+    };
+    for (let i = 0; i < 36; i++) walk(1);
+    assert.ok(Math.hypot(x - start[0], y - start[1]) > 2.85, [u, v].join());
+    for (let i = 0; i < 36; i++) walk(-1);
+    assert.ok(Math.hypot(x - start[0], y - start[1]) < 1e-5);
+    for (let i = 0; i < 110; i++) walk(1);
+    assert.ok(Math.hypot(x - start[0], y - start[1]) <= 7.01);
+  }
+});

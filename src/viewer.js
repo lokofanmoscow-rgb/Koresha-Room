@@ -933,6 +933,13 @@ function pose(i) {
       -0.245,
       thin ? 68 : 49,
     ],
+    // Inside the six recessed doorways.
+    [seam.x + 13.45, seam.y + 1.45, 1.48, 0.47, -0.24, thin ? 99 : 74],
+    [seam.x - 18.45, seam.y + 1.45, 1.48, -0.42, -0.24, thin ? 99 : 74],
+    [seam.x + 25.45, seam.y - 7.45, 1.48, PI / 2 - 0.32, -0.24, thin ? 99 : 74],
+    [seam.x + 25.45, seam.y - 15.35, 1.48, PI / 2 + 0.58, -0.24, thin ? 99 : 74],
+    [seam.x + 25.45, seam.y - 28.45, 1.48, PI / 2 - 0.54, -0.24, thin ? 99 : 74],
+    [seam.x + 25.45, seam.y - 41.65, 1.48, PI / 2 + 0.55, -0.24, thin ? 99 : 74],
   ];
   return poses[i];
 }
@@ -1362,7 +1369,11 @@ function walk(dt) {
   const dy = speed * (front * cos(yaw) - right * sin(yaw));
   if (active === 5) {
     [x, y] = lift.move(x, y, dx, dy, rooms[5].userData.walls);
-    if (!lift.trip.upper && y >= seam.y - 0.095) slip(4);
+    if (
+      !lift.trip.upper &&
+      Math.abs(x - seam.x) <= seam.half &&
+      y >= seam.y - 0.095
+    ) slip(4);
     z += (1.52 - z) * dt * 4;
     return;
   }
@@ -2435,7 +2446,7 @@ async function start() {
     geometryBytes("damir.bin?v=30"),
     geometryBytes("slava.bin?v=35"),
     geometryBytes("sergey.bin?v=23"),
-    geometryBytes("backrooms.bin?v=43"),
+    geometryBytes("backrooms.bin?v=47"),
     geometryBytes("kirill.bin?v=35"),
     geometryBytes("cat.bin?v=38"),
     geometryBytes("lift.bin?v=39"),
@@ -2536,6 +2547,12 @@ async function start() {
     "backrooms-window": [5, 87],
     "backrooms-city": [5, 88],
     "backrooms-bend": [5, 89],
+    "echo-friends": [5, 90],
+    "echo-valera": [5, 91],
+    "echo-damir": [5, 92],
+    "echo-slava": [5, 93],
+    "echo-sergey": [5, 94],
+    "echo-kirill": [5, 95],
     numbered: [5, 83],
     white: [5, 84],
     madara: [1, 85],

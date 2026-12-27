@@ -27,10 +27,13 @@ export function moveInMaze(x, y, dx, dy, walls) {
   };
   const free = (a, b) => {
     if (
-      a < -24 + radius ||
+      // The packed walls now include the west and south perimeters,
+      // with six recessed thresholds. Keep the tape passable.
+      a < -30.6 + radius ||
+      b < -6.6 + radius ||
       a > eastLimit(b) ||
       b > 52.8 - radius ||
-      (b < radius && Math.abs(a) > seam.half)
+      (b < radius && Math.abs(a) < 1 && Math.abs(a) > seam.half)
     )
       return false;
     for (let i = 0; i < walls.length; i += 4) {
@@ -212,6 +215,7 @@ export const mazeShader = `
      float prism=cos(uv.x*810.)*cos(uv.y*1620.);
      float nearField=1.-smoothstep(.001,.005,fwidth(uv.x)+fwidth(uv.y));
      col=vec3(.948,.936,.801)+vec3(1.,1.,1.24)*(.009*tubes-.035*rim-.03*fres+.014*nearField*prism);
+     if(local.x < -24. || local.y < 0.) col*=vec3(1.05,.91,.69);
      grain=.008;
    #elif K==56
      vec2 st=abs(n.z)>.65?local.xy:vec2(local.x+local.y,local.z);
