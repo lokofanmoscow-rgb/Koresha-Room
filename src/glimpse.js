@@ -2,6 +2,7 @@
 // are in the same XY space as the Blender floor plan and its colliders.
 const { abs, min, max, hypot, cos, sin, tan, PI } = Math;
 const gap = 0.6;
+const reveal = 0.25;
 export const scale = 0.76;
 export const speed = 8.25 * scale;
 export const duration = 0.18;
@@ -23,7 +24,26 @@ export function blocked(walls, x, y, u, v) {
 
 function corners(walls) {
   const runs = [];
+  const foreground = [];
   for (let i = 0; i < walls.length; i += 4) {
+    // The pile by the entrance only affects line of sight.
+    if (walls[i] > -4.5 && walls[i + 2] < 4.5 && walls[i + 3] < 10) continue;
+    // Columns (0.72 or 1.2 m square) still block sight, but only a
+    // continuous partition at least five ceiling tiles long can hide a run.
+    const width = walls[i + 2] - walls[i],
+      length = walls[i + 3] - walls[i + 1];
+    if (max(width, length) < 3 - 1e-5) {
+      // Allow for player movement and some visible space between the
+      // silhouette and any column that might line up with the far wall.
+      const pad = 0.75;
+      foreground.push(
+        walls[i] - pad,
+        walls[i + 1] - pad,
+        walls[i + 2] + pad,
+        walls[i + 3] + pad,
+      );
+      continue;
+    }
     // f points down the hall past the end of the wall. d points
     // across the hall into the side passage behind it.
     for (const [fx, fy] of [
@@ -37,7 +57,6 @@ function corners(walls) {
           dy = -fx * side;
         const x = walls[i + (fx > dx ? 2 : 0)] + gap * fx;
         const y = walls[i + (fy > dy ? 3 : 1)] + gap * fy;
-        if (abs(x) < 4.5 && y < 10) continue;
         // Allow for trailing fingers and the spread of a running stride.
         const x1 = x + min(-2.87 * dx, 0.78 * dx) - 0.45;
         const x2 = x + max(-2.87 * dx, 0.78 * dx) + 0.45;
@@ -60,7 +79,7 @@ function corners(walls) {
       }
     }
   }
-  return runs;
+  return { runs, foreground };
 }
 
 // Horizontal screen position in half-widths at the player's eye level.
@@ -78,9 +97,7 @@ function cornerEdge(depth, across) {
   return (gap * across) / (depth - gap);
 }
 
-// The advancing silhouette is swallowed by the wall's actual shadow line.
-// Trim anything beyond it so even a narrow pillar can't reveal a hand on
-// the opposite side. Recompute while the player continues moving.
+// Trim just beyond the wall's edge as the player continues moving.
 export function occlusion(run, x, y) {
   const u = run.x - x,
     v = run.y - y;
@@ -91,7 +108,9 @@ export function occlusion(run, x, y) {
 export class Glimpses {
   constructor(walls, random = Math.random) {
     this.walls = walls;
-    this.runs = corners(walls);
+    const { runs, foreground } = corners(walls);
+    this.runs = runs;
+    this.foreground = foreground;
     this.random = random;
     this.reset();
   }
@@ -142,34 +161,40 @@ export class Glimpses {
         v = run.y - y;
       const depth = u * fx + v * fy,
         across = u * dx + v * dy;
-      if (depth < 8.75 || depth > 24 || across < 0.95 || across > depth * 0.64)
+      if (depth < 13 || depth > 28 || across < 0.95 || across > depth * 0.64)
         continue;
       if (this.last && hypot(run.x - this.last.x, run.y - this.last.y) < 5)
         continue;
-      // Only a trailing arm and leg should still be outside the corner.
-      // A fixed world offset exposes much more of the body at an angle.
-      const start = cornerEdge(depth, across) - 0.11;
+      // Start half a silhouette short of the sightline, even at an angle.
+      const start = cornerEdge(depth, across) - reveal;
       const sx = run.x + dx * start,
         sy = run.y + dy * start;
       const mx = sx - dx * 0.5,
         my = sy - dy * 0.5;
+      const ex = sx + dx * (reveal - 0.01),
+        ey = sy + dy * (reveal - 0.01);
       // Reject close-ups, including when zoomed into a far corridor.
       const forward = (sx - x) * eye.fx + (sy - y) * eye.fy;
-      if (forward * height < 4.9) continue;
+      if (forward * height < 7.3) continue;
       const at = screen(eye, sx, sy);
       if (abs(at) > 0.84 || abs(screen(eye, mx, my)) > 0.91) continue;
       const revealed = blocked(this.walls, before.x, before.y, sx, sy);
       if (!revealed && (!turning || abs(screen(before, sx, sy)) < 0.88))
         continue;
+      // Reject overlaps in projection, even if a narrow gap technically
+      // leaves a clear sightline to the figure behind a column.
       if (
+        blocked(this.foreground, x, y, ex, ey) ||
+        blocked(this.foreground, x, y, mx, my) ||
         blocked(this.walls, x, y, sx, sy) ||
-        blocked(this.walls, x, y, mx, my)
+        blocked(this.walls, x, y, mx, my) ||
+        blocked(this.walls, x, y, ex, ey)
       )
         continue;
       const score =
         (revealed ? 0.6 : 0) -
         abs(at) * 0.55 -
-        abs(depth - 14) * 0.04 +
+        abs(depth - 18) * 0.04 +
         this.random() * 0.42;
       if (score > best) {
         this.run = { ...run, start };

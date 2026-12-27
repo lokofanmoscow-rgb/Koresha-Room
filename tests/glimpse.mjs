@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "fflate";
-import { Group } from "three";
+import { Group, Matrix4, Vector3 } from "three";
 import {
   Glimpses,
   blocked,
@@ -20,17 +20,30 @@ const bytes = asset("backrooms.bin");
 const [nv, nq] = new Uint32Array(bytes.slice(0, 8).buffer);
 const walls = new Float32Array(bytes.slice(8 + nv * 26 + nq * 6).buffer);
 
-// Walk the east hall, look right towards the red window, then follow the figure.
-function* east(fps) {
-  const steps = fps * 7.5;
-  for (let i = 0; i <= steps; i++)
-    yield [13.2, 10.4 + (15.7 * i) / steps, -Math.PI];
-  const turn = Math.round(fps * 0.45);
-  for (let i = 1; i <= turn; i++)
-    yield [13.2, 26.1, -Math.PI + (Math.PI * 0.5 * i) / turn];
-  for (let i = 1; i <= fps * 4.5; i++)
-    yield [13.2 + (2 * i) / fps, 26.1, -Math.PI / 2];
-  for (let i = 1; i <= fps; i++) yield [22.2, 26.1 - (2 * i) / fps, 0];
+const hall = [
+  [8.15, 1.3],
+  [13.2, 1.3],
+  [13.2, 26.1],
+  [15.6, 26.1],
+];
+
+// Walk at normal speed and turn the camera at each junction.
+function* walk(path, fps) {
+  let yaw = Math.PI;
+  const frames = Math.round(fps * 0.45);
+  for (let i = 1; i < path.length; i++) {
+    const [x, y] = path[i - 1],
+      dx = path[i][0] - x,
+      dy = path[i][1] - y;
+    assert.equal(blocked(walls, x, y, ...path[i]), false);
+    const next = Math.atan2(-dx, -dy);
+    const turn = Math.atan2(Math.sin(next - yaw), Math.cos(next - yaw));
+    for (let j = 1; j <= frames; j++) yield [x, y, yaw + (turn * j) / frames];
+    yaw = next;
+    const steps = Math.ceil((Math.hypot(dx, dy) * fps) / 2.12);
+    for (let j = 1; j <= steps; j++)
+      yield [x + (dx * j) / steps, y + (dy * j) / steps, yaw];
+  }
 }
 
 for (const [fps, aspect, fov] of [
@@ -44,14 +57,14 @@ for (const [fps, aspect, fov] of [
       let frame = 0,
         first,
         corner;
-      for (const [x, y, yaw] of east(fps)) {
+      for (const [x, y, yaw] of walk(hall, fps)) {
         const now = frame++ / fps;
         const run = g.update(now, x, y, yaw, 0, fov, aspect);
         if (run && !corner) {
           first = now;
           corner = run;
-          assert.ok(now > 7.5 && now <= 8);
-          assert.ok(Math.hypot(run.x - x, run.y - y) > 8.7);
+          assert.ok(x === 13.2 && y === 1.3);
+          assert.ok(Math.hypot(run.x - x, run.y - y) >= 13);
           const hidden = (distance) =>
             blocked(
               walls,
@@ -62,33 +75,67 @@ for (const [fps, aspect, fov] of [
             );
           const [limit] = occlusion(run, x, y);
           assert.equal(hidden(run.start), false);
-          // The head and shoulders are already around the corner on frame one.
-          assert.equal(hidden(run.start + 0.2 * scale), true);
+          assert.equal(hidden(run.start + 0.2), false);
+          assert.equal(hidden(run.start + 0.3), true);
           assert.equal(hidden(limit), true);
-          assert.ok((limit - run.start) / speed < 0.03);
+          assert.ok((limit - run.start) / speed < 0.06);
           assert.ok(duration < 0.2);
         }
         if (corner) assert.equal(run, now - first < duration ? corner : null);
       }
       assert.ok(corner);
-      assert.ok(Math.hypot(corner.x - 22.2, corner.y - 24.1) < 1);
+      assert.ok(Math.hypot(corner.x - 15.6, corner.y - 26.1) < 1);
     },
   );
 }
 
 test("When zoomed in, only distant corners qualify for a glimpse", () => {
-  const g = new Glimpses(walls, () => 0.5);
-  let frame = 0;
-  for (const [x, y, yaw] of east(60)) {
-    const now = frame++ / 60;
-    const run = g.update(now, x, y, yaw, 0, 31, 1.56);
-    if (!run || now !== g.since) continue;
-    const forward = -(run.x - x) * Math.sin(yaw) - (run.y - y) * Math.cos(yaw);
-    const apparentHeight =
-      (2.38 * scale) / (2 * forward * Math.tan((31 * Math.PI) / 360));
-    assert.ok(apparentHeight < 0.19);
+  for (const fov of [31, 38]) {
+    const g = new Glimpses(walls, () => 0.5);
+    let frame = 0;
+    for (const [x, y, yaw] of walk(hall, 60)) {
+      const now = frame++ / 60;
+      const run = g.update(now, x, y, yaw, 0, fov, 1.56);
+      if (!run || now !== g.since) continue;
+      const forward =
+        -(run.x - x) * Math.sin(yaw) - (run.y - y) * Math.cos(yaw);
+      const apparentHeight =
+        (2.38 * scale) / (2 * forward * Math.tan((fov * Math.PI) / 360));
+      assert.ok(apparentHeight < 0.13);
+    }
+    assert.equal(Boolean(g.last), fov === 38);
   }
-  assert.ok(g.last);
+});
+
+test("Columns block sight but never offer hiding places", () => {
+  for (const width of [0.72, 1.2]) {
+    const pillar = [0, 20, width, 20 + width];
+    assert.equal(new Glimpses(pillar).runs.length, 0);
+    assert.ok(blocked(pillar, 0.3, 18, 0.3, 24));
+  }
+  // This route used to reveal both the columns themselves and a far
+  // wall perfectly aligned with a nearer column in the north hall.
+  const columns = [
+    [-12, 33],
+    [-12, 43],
+    [-22, 43],
+    [-22, 51.25],
+    [-8, 51.25],
+    [-8, 40],
+    [-15, 40],
+    [-15, 33],
+  ];
+  const window = [
+    [13.2, 10.4],
+    [13.2, 26.1],
+    [18.7, 26.1],
+  ];
+  for (const path of [columns, window]) {
+    const g = new Glimpses(walls, () => 0.5);
+    let frame = 0;
+    for (const [x, y, yaw] of walk(path, 60))
+      assert.equal(g.update(frame++ / 60, x, y, yaw, 0, 89, 0.48), null);
+  }
 });
 
 test("Standing still and spinning does not summon the runner, even after a walk", () => {
@@ -108,34 +155,19 @@ test("Standing still and spinning does not summon the runner, even after a walk"
 test("Later turns can reveal another corner after a quiet interval", () => {
   const g = new Glimpses(walls, () => 0.5);
   const path = [
-    [-12, 33],
-    [-12, 43],
-    [-22, 43],
-    [-22, 51.25],
-    [-8, 51.25],
-    [-8, 40],
-    [-15, 40],
-    [-15, 33],
+    [9, 1.3],
+    [13.2, 1.3],
+    [13.2, 51.25],
+    [9.6, 51.25],
+    [13.2, 51.25],
+    [13.2, 1.3],
   ];
-  let t = 0,
-    yaw = Math.PI;
   const sightings = [];
-  function step(x, y, angle) {
-    const prev = g.run;
-    const run = g.update(t, x, y, angle, 0, 65, 1.56);
-    if (run && !prev) sightings.push({ t, ...run });
-    t += 1 / 60;
-  }
-  for (let i = 1; i < path.length; i++) {
-    const [x, y] = path[i - 1],
-      dx = path[i][0] - x,
-      dy = path[i][1] - y;
-    const next = Math.atan2(-dx, -dy);
-    const turn = Math.atan2(Math.sin(next - yaw), Math.cos(next - yaw));
-    for (let j = 1; j <= 27; j++) step(x, y, yaw + (turn * j) / 27);
-    yaw = next;
-    const n = Math.ceil((Math.hypot(dx, dy) * 60) / 2.12);
-    for (let j = 1; j <= n; j++) step(x + (dx * j) / n, y + (dy * j) / n, yaw);
+  let frame = 0;
+  for (const [x, y, yaw] of walk(path, 60)) {
+    const t = frame++ / 60;
+    const run = g.update(t, x, y, yaw, 0, 65, 1.56);
+    if (run && t === g.since) sightings.push({ t, ...run });
   }
   const [a, b] = sightings;
   assert.ok(a && b);
@@ -143,30 +175,55 @@ test("Later turns can reveal another corner after a quiet interval", () => {
   assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= 5);
 });
 
+// Estimate the exposed fraction using the actual Blender pose, counting
+// vertices on the player's side of the physical edge of the wall.
+function exposedFraction(mesh) {
+  const { position, linkID } = mesh.geometry.attributes;
+  const { pose, edge } = mesh.material.uniforms;
+  const transform = new Matrix4(),
+    point = new Vector3();
+  const limit = edge.value.x - 0.045 / scale;
+  let visible = 0;
+  for (let i = 0; i < position.count; i++) {
+    transform.fromArray(pose.value, 16 * linkID.getX(i));
+    point
+      .fromBufferAttribute(position, i)
+      .multiplyScalar(0.0001)
+      .applyMatrix4(transform);
+    if (point.x < limit + point.y * edge.value.y) visible++;
+  }
+  return visible / position.count;
+}
+
 test("The packed runner animates, hides with its shadow and resets on leaving", () => {
   const maze = new Group();
   maze.userData.walls = walls;
   const runner = createRunner(asset("runner.bin"), maze);
   assert.ok(scale < 0.8);
   assert.deepEqual(runner.mesh.scale.toArray(), [scale, scale, scale]);
+  const exposed = [];
   let frame = 0,
     firstPose;
-  for (const [x, y, yaw] of east(20)) {
+  for (const [x, y, yaw] of walk(hall, 20)) {
     runner.update(
       frame++ / 20,
       [seam.x - x, seam.y - y, 1.52, yaw, 0, 89],
       0.48,
     );
     if (!runner.mesh.visible) continue;
+    exposed.push(exposedFraction(runner.mesh));
     const pose = runner.mesh.material.uniforms.pose.value;
     assert.ok(pose.every(Number.isFinite));
     if (!firstPose) firstPose = pose.slice();
     else assert.notDeepEqual(pose, firstPose);
   }
   assert.ok(firstPose);
+  assert.ok(exposed[0] > 0.4 && exposed[0] < 0.6);
+  assert.ok(exposed[2] > 0.05); // Still visible at 100 ms.
+  assert.ok(exposed[3] < 0.01); // Gone at 150 ms.
   assert.equal(runner.mesh.visible, false);
   runner.reset();
-  for (const [x, y, yaw] of east(20)) {
+  for (const [x, y, yaw] of walk(hall, 20)) {
     runner.update(
       frame++ / 20,
       [seam.x - x, seam.y - y, 1.52, yaw, 0, 89],

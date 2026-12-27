@@ -126,8 +126,9 @@ export function createRunner(bytes, maze) {
     const [limit, tilt] = occlusion(run, x, y);
     uniforms.edge.value.set((limit - distance) / scale, tilt);
 
-    // Samples include a duplicate first pose for seamless interpolation.
-    const frame = (age * 60) % samples;
+    // Enter mid-stride so the torso clears the corner first, followed by
+    // the planted foot and trailing arm over the next eight frames.
+    const frame = (5 + age * 60) % samples;
     const index = Math.floor(frame) * stride;
     const f = frame % 1;
     for (let i = 0; i < stride; i++) {
