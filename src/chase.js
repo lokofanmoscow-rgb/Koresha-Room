@@ -1,7 +1,7 @@
 import { MathUtils, Vector2 } from "three";
 import { seam } from "./backrooms.js";
 
-const { abs, sin, cos, min, max, atan2, PI } = Math;
+const { abs, sin, cos, min, max, atan2 } = Math;
 const { clamp, lerp, smoothstep } = MathUtils;
 
 // Rooms use the same carpet in local coordinates. The four rooms on the
@@ -44,6 +44,7 @@ function furniture(room) {
 // changing collision boundaries as the player, including the sliding doors.
 function clearance(x, y, dx, dy, rise, room, trip, crossing) {
   const obstacle = trip ? null : furniture(room);
+  const next = crossing && furniture(crossing.nextRoom);
   const count = 32;
   let a = x, b = y;
   for (let i = 1; i <= count; i++) {
@@ -57,13 +58,18 @@ function clearance(x, y, dx, dy, rise, room, trip, crossing) {
         if (!trip.upper && v > seam.y - 0.08 && abs(u - seam.x) < 1) break;
       }
     } else if (crossing) {
-      // The room boundary runs through the middle of the open doorway.
-      const { door } = crossing;
-      const along = door.handleX === undefined ? u - door.x : v - door.y;
-      const across = door.handleX === undefined ? v - door.y : u - door.x;
-      if (abs(along) < 0.21 && abs(across) > 0.46) break;
-      if (abs(along) >= 0.21 && abs(across) > 0.46 &&
-          obstacle(u, v, 0.25 + rise * i / count)) break;
+      // Trace through the actual opening and use the furniture of the room
+      // on that side. The static grid still contains the closed door leaf.
+      const { door, entering } = crossing;
+      const side = door.handleX === undefined;
+      const along = side ? u - door.x : v - door.y;
+      const across = side ? v - door.y : u - door.x;
+      if (abs(along) < 0.3) {
+        if (abs(across) > 0.46 || abs(door.pivot.rotation.z - door.rest) < 1.05) break;
+      } else {
+        const blocked = (along < 0) === entering ? next : obstacle;
+        if (blocked(u, v, 0.25 + rise * i / count)) break;
+      }
     } else if (obstacle(u, v, 0.25 + rise * i / count)) break;
     a = u;
     b = v;
@@ -78,7 +84,7 @@ export function chaseCamera() {
     const [x, y, , yaw, pitch] = pose;
     const portrait = 1 - smoothstep(camera.aspect, 0.52, 1.15);
     const radius = lerp(1.48, 1.25, portrait);
-    const angle = clamp(0.35 - pitch, 0.05, 1.32);
+    const angle = clamp(0.35 - pitch, -0.1, 1.32);
     const distance = radius * cos(angle);
     const rise = radius * sin(angle);
     const dx = -distance * sin(yaw), dy = -distance * cos(yaw);
@@ -88,7 +94,8 @@ export function chaseCamera() {
     const height = lerp(max(1.03, rise), rise, reach);
     camera.position.set(x + reach * dx, y + reach * dy, 0.25 + height);
     // Frame the cat just below centre, leaving space for the path ahead.
-    const look = atan2(height, distance * reach) - lerp(0.163, 0.124, portrait);
+    const lift = smoothstep(pitch, 0.32, 0.65) * reach;
+    const look = atan2(height, distance * reach) - lerp(0.163, 0.124, portrait) - 0.15 * lift;
     camera.lookAt(
       camera.position.x + sin(yaw) * cos(look),
       camera.position.y + cos(yaw) * cos(look),

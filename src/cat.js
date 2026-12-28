@@ -409,7 +409,7 @@ function makePet({ geometry, header, walk }, startNearBowl, giant) {
   // The route, including an unfinished meal, is paused while this same mesh
   // is under player control. Derive strides from motion after collisions.
   let travel = 0, gait = 0;
-  function drive(dt, x, y, yaw, carpet) {
+  function drive(dt, x, y, yaw, carpet, riding = false) {
     clock += dt;
     fillBowl(dt);
     if (carpet) rug.copy(carpet);
@@ -421,8 +421,9 @@ function makePet({ geometry, header, walk }, startNearBowl, giant) {
       mesh.rotation.z = PI - yaw;
       travel = gait = 0;
     } else {
-      if (stride > 0.0001) {
-        const turn = atan2(dx, -dy) - mesh.rotation.z;
+      if (riding || stride > 0.0001) {
+        // Turn towards the opening doors together with the lift camera.
+        const turn = (riding ? PI - yaw : atan2(dx, -dy)) - mesh.rotation.z;
         mesh.rotation.z += atan2(sin(turn), cos(turn)) * (1 - Math.exp(-19 * dt));
       }
       // Cap the gait in the fast numbered passage and the open white space.

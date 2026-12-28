@@ -744,8 +744,10 @@ const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 // glass, away from the monitor's seat prompt and the movement stick.
 function positionPower() {
   powerPhone.hidden = true;
-  if (active || playing || held || crossing || seated || anim || view === catView ||
-      !inReach(phone.center)) return;
+  if (
+    active || playing || held || crossing || seated || anim ||
+    view === catView || !inReach(phone.center)
+  ) return;
   const p = target.copy(phone.center).project(camera);
   if (p.z <= 0 || p.z >= 1 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1) return;
   powerPhone.hidden = false;
@@ -783,11 +785,11 @@ function launch() {
 
 function phoneFrame(t) {
   const { phase, start, from } = held;
+  if (phase === "ready") return;
   const zoom = phase === "zoom";
   const progress = reduced() ? 1 : clamp((t - start) / (zoom ? 520 : 690), 0, 1);
   const ease = progress * progress * (3 - 2 * progress);
   phone.place(zoom ? 1 : ease, zoom ? ease : 0, camera.aspect);
-  if (phase === "ready") return;
   if (!zoom) {
     setPose(interpolate(from, heldPose, ease));
     if (progress === 1) {
@@ -1098,6 +1100,7 @@ function pose(i) {
     [1.56, 1.37, 1.49, PI / 2, -0.65, fit(0.62, 0.56)],
   ];
   // Use the aisle beside the sofa for all screen sizes when travelling on paws.
+  if (playing && i === 0) return [-1.31, 0.6, 1.46, -3.08, -0.18, 70];
   if (playing && i === 9) return [-1.34, -4.15, 1.48, PI - 0.302, -0.189, 70];
   if (playing && i === 15) return [-1.52, -10.36, 1.48, PI - 0.29, -0.18, 70];
   if (playing && i === 57) return [home.x + 1.72, home.y - 0.65, 1.46, -1.35, -0.18, 70];
@@ -1110,8 +1113,6 @@ function go(i, instant = false) {
     if (instant) {
       playing.inspect = null;
       playing.snap = true;
-      // Start on the open aisle facing the door to Valera, clear of the table.
-      if (i === 0) next.splice(0, 5, -1.31, 0.6, 1.46, -3.08, -0.18);
     } else {
       // Inspect a small item with the existing close-up camera. Moving
       // resumes at the paws, even if the close-up was above a tabletop.
@@ -1419,6 +1420,7 @@ function useDoor(door) {
     entering,
     door,
     approach,
+    nextRoom: rooms[entering ? door.to : door.from],
     to: entering ? door.to : door.from,
     duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 2250,
   };
@@ -1514,6 +1516,7 @@ function resize() {
     min(devicePixelRatio, 2, Math.sqrt(2450000 / (innerWidth * innerHeight))),
   );
   renderer.setSize(innerWidth, innerHeight, false);
+  if (held?.phase === "ready") phone.place(1, 0, aspect);
   if (!playing && view >= 0 && !(resting && anim)) go(view, true);
   if (seated && seated.fromView >= 0) seated.from = pose(seated.fromView);
   if (seated && seated.signal !== null && seated.stand === null)
@@ -1993,7 +1996,7 @@ function frame(t) {
   const dt = min(elapsed, 0.05);
   lastTime = t;
   if (!modal.open && !reader.open) {
-    if (active === 0 && !playing && !crossing) {
+    if (active === 0 && !playing && !held && !crossing) {
       // Cap idle redraws to 30 fps, and leave the room GPU-idle off camera.
       catElapsed += elapsed;
       if (catElapsed >= 1 / 30 - 0.001 || anim || dirty) {
@@ -2036,7 +2039,10 @@ function frame(t) {
       setPose(next);
       if (f === 1) {
         anim = null;
-        if (resting?.rising) leaveBed();
+        if (resting?.rising) {
+          leaveBed();
+          if (playing?.inspect) manual();
+        }
       }
     }
     if (!held && !crossing && !seated && !drinking && !resting && !lift.trip.ride)
@@ -2056,7 +2062,7 @@ function frame(t) {
       if (dirty || catElapsed >= 1 / 30 - 0.001) {
         const [px, py, , heading] = playing.inspect ?? drinking?.from ?? position();
         playing.dt = playing.snap ? 0 : catElapsed;
-        cat.drive(playing.dt, px, py, heading, rooms[active].userData.rug);
+        cat.drive(playing.dt, px, py, heading, rooms[active].userData.rug, !!lift.trip.ride);
         playing.snap = false;
         catElapsed = 0;
         dirty = true;
@@ -2481,7 +2487,7 @@ canvas.onpointermove = (e) => {
     const speed = (direction * 2.7) / max(540, innerHeight);
     yaw = drag.yaw + dx * speed;
     pitch = playing && !resting
-      ? clamp(drag.pitch - dy * speed, -0.97, 0.3)
+      ? clamp(drag.pitch - dy * speed, -0.97, 0.65)
       : clamp(drag.pitch - dy * speed, -1.41, 1.36);
   }
 };
@@ -2552,8 +2558,8 @@ window.addEventListener("keydown", (e) => {
     }
     return;
   }
-  if (playing && e.code === "Escape" && !e.repeat && !modal.open && !reader.open) {
-    if (playing.inspect && !resting && !drinking) return manual();
+  if (playing && !resting && !drinking && e.code === "Escape" && !e.repeat && !modal.open && !reader.open) {
+    if (playing.inspect) return manual();
     return leaveGame();
   }
   if (resting) {
