@@ -102,6 +102,7 @@ const maps = [
   "note.png",
   "expectation.jpg",
   "twig.png",
+  "kaka.jpg",
   ...new Set(galleries.flat().map((name) => name + ".jpg")),
 ];
 const vertexShader = `
@@ -362,7 +363,7 @@ const fragmentShader = `
                         +.36*(1.-smoothstep(.043,.061,distanceToFeet)));
   #endif
   #if K>=100 && K<=104
-    // Keep the illustration monochrome under the amber room lights.
+    // Neutral shading keeps the wraps white and the lacquer red.
     float occlusion=clamp(dot(L,vec3(.39,.43,.18)),0.,1.15);
     float diffuse=dot(n,normalize(vec3(-.52,-.72,.59)));
     float band=smoothstep(.04,.115,diffuse);
@@ -380,6 +381,29 @@ const fragmentShader = `
       highlight=vec3(.035*edge+.023*smoothstep(.55,.74,diffuse))*occlusion;
     #elif K==104
       light=vec3(.88);
+    #endif
+  #endif
+  #if K>=111 && K<=116
+    // Seated portrait. Leave the fine facial features in the albedo map
+    // and let broad, soft light describe the shape of the head and shirt.
+    float softKey=max(0.,dot(n,normalize(vec3(.48,-.77,.57))));
+    float fill=clamp(dot(L,vec3(.39,.43,.18)),0.,1.16);
+    grain=.009;
+    #if K==111
+      col=texture2D(pic,U).rgb;
+      light=vec3(.69+.19*fill+.15*softKey);
+    #elif K==116
+      col=mix(col,texture2D(pic,U).rgb,.89);
+      light=vec3(.69+.19*fill+.15*softKey);
+    #elif K==112
+      light=.43*L+vec3(.29+.29*softKey+.045*fres);
+    #elif K==113
+      float glint=pow(max(0.,dot(r,normalize(vec3(-.36,-.5,.81)))),18.);
+      highlight=vec3(.086*fres+.18*glint+.097*windowGlow)*fill;
+    #elif K==114
+      light=.21*L+vec3(.51+.29*softKey);
+    #else
+      highlight=vec3(1.,.8,.66)*(.05*fres+.064*pow(softKey,5.))*fill;
     #endif
   #endif
   ${miniatureFragment}
@@ -541,6 +565,8 @@ function decode(bytes, textures, index) {
     76: "only.png",
     77: "myavs.png",
     92: "note.png",
+    111: "kaka.jpg",
+    116: "kaka.jpg",
   };
   function imageFor(k) {
     if (maze && k === 110) return byName("twig.png");
@@ -743,8 +769,8 @@ function pose(i) {
     // 14–17: threshold and arrival in each direction between Valera and Damir.
     [-2.18, -7.53, 1.43, PI, -0.188, thin ? 86 : 67],
     thin
-      ? [0.15, -10.16, 1.48, PI + 0.094, -0.223, fit(0.78, 0.483)]
-      : [-1.22, -9.98, 1.48, PI - 0.358, -0.179, fit(0.54, 0.91)],
+      ? [0.15, -10.59, 1.48, PI + 0.094, -0.223, fit(0.82, 0.53)]
+      : [-1.32, -10.14, 1.48, PI - 0.358, -0.179, fit(0.54, 0.91)],
     [-2.18, -10.17, 1.43, 0, -0.188, thin ? 86 : 67],
     [-1.86, -7.61, 1.49, 0.62, -0.155, fit(0.59, 0.514)],
     // Cupboard, plate, posters and window in Damir's room.
@@ -755,15 +781,8 @@ function pose(i) {
     // Table from the window corner and a closer look at the order sticker.
     [-1.6, -10.768, 1.46, 2.174, -0.126, fit(0.52, 0.483)],
     [-0.88, -11.71, 1.27, 2.089, -0.282, fit(0.39, 0.319)],
-    // Both club posters on the entrance wall, including narrow phones.
-    [
-      0.33,
-      -10.89,
-      1.78,
-      0,
-      -0.032,
-      clamp((360 / PI) * Math.atan(0.89 / ratio), 62, 135),
-    ],
+    // Both club posters, raised above the sofa on the entrance wall.
+    [0.31, -11.875, 1.56, 0, -0.219, fit(0.94, 0.62)],
     // 25–28: travel between Damir and Slava in both directions.
     [-2.18, -13.43, 1.43, PI, -0.188, thin ? 86 : 67],
     thin
@@ -941,6 +960,9 @@ function pose(i) {
     [seam.x + 25.45, seam.y - 15.35, 1.48, PI / 2 + 0.39, -0.17, thin ? 96 : 64],
     [seam.x + 25.45, seam.y - 28.45, 1.48, PI / 2 - 0.69, -0.118, thin ? 97 : 70],
     [seam.x + 25.45, seam.y - 41.65, 1.48, PI / 2 + 0.43, -0.15, thin ? 99 : 71],
+    // 96–97: seated portrait, then head and collar.
+    [0.38, -11.4, 1.02, -0.044, -0.236, fit(0.825, 0.445)],
+    [0.31, -10.54, 1.354, 0, -0.072, fit(0.325, 0.213)],
   ];
   return poses[i];
 }
@@ -1426,6 +1448,20 @@ function walk(dt) {
     if (active === 1 && x > -0.75 && y > origin + 1.68) {
       if (oldX <= -0.75) x = -0.75;
       else y = origin + 1.68;
+    }
+    if (active === 2) {
+      // The sofa leaves an aisle by Valera’s door. Give the shoes their
+      // own small footprint so both outer cushions remain approachable.
+      for (const [halfWidth, front] of [
+        [1.52, 1.66],
+        [0.53, 1.25],
+      ]) {
+        if (Math.abs(x - 0.31) < halfWidth && y > origin + front) {
+          if (Math.abs(oldX - 0.31) >= halfWidth)
+            x = 0.31 + Math.sign(oldX - 0.31) * halfWidth;
+          else y = origin + front;
+        }
+      }
     }
     if (active === 4) {
       if (y <= seam.y + 0.095) return slip(5);
@@ -2008,6 +2044,8 @@ function pick(a, b) {
   if (active) {
     if (active === 1 && k >= 100 && k <= 104)
       return go(view === 85 ? 86 : view === 86 ? 81 : 85);
+    if (active === 2 && k >= 111 && k <= 116)
+      return go(view === 96 ? 97 : view === 97 ? 24 : 96);
     if (k === 27) return show("expectation");
     if (k >= 28 && k <= 30) return show(galleries[active][k - 28]);
     if (k === 10) return show("person", active - 1);
@@ -2282,6 +2320,8 @@ window.addEventListener("keydown", (e) => {
   if (e.code === "Escape" && view === catView) return go(0);
   if (e.code === "Escape" && (view === 85 || view === 86))
     return go(view === 86 ? 85 : 81);
+  if (e.code === "Escape" && (view === 96 || view === 97))
+    return go(view === 97 ? 96 : 24);
   if (e.code === "Escape" && view === 77) return go(1);
   if (e.code === "Escape" && view === 80) return go(79);
   if (e.code === "KeyE" && !e.repeat) {
@@ -2443,8 +2483,8 @@ async function start() {
   ] = await Promise.all([
     prepareBook(art).then(done),
     geometryBytes("room.bin?v=41"),
-    geometryBytes("valera.bin?v=41"),
-    geometryBytes("damir.bin?v=30"),
+    geometryBytes("valera.bin?v=50"),
+    geometryBytes("damir.bin?v=50"),
     geometryBytes("slava.bin?v=35"),
     geometryBytes("sergey.bin?v=23"),
     geometryBytes("backrooms.bin?v=48"),
@@ -2518,6 +2558,8 @@ async function start() {
     "damir-window": [2, 21],
     "damir-table": [2, 22],
     "damir-clubs": [2, 24],
+    kaka: [2, 96],
+    "kaka-face": [2, 97],
     "slava-door": [2, 25],
     "slava-return": [3, 27],
     "slava-table": [3, 29],

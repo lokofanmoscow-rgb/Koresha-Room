@@ -7,66 +7,22 @@ from math import cos, pi, sin, tau
 
 import numpy as np
 
-from miniature import Model, curve, unit
+from miniature import Model, curve, line, loft, sweep, unit
 
 # Separate finishes for cloth, lacquer, skin, hair and graphic ink.
 CLOTH = (100, "222224")
 DARK = (100, "15151a")
 GLOVE = (100, "26262a")
 WRAP = (100, "eeeeed")
-ARMOR = (101, "2d2d30")
-EDGE = (101, "1c1c20")
-TRIM = (101, "545458")
-CORD = (100, "a2a19f")
-SKIN = (102, "dcdad8")
+ARMOR = (101, "a83d42")
+EDGE = (101, "621e28")
+TRIM = (101, "cf6354")
+CORD = (100, "d99b58")
+SKIN = (102, "efbd98")
 HAIR = (103, "09090c")
 LOCK = (103, "101014")
 INK = (104, "07070a")
 FINE = (104, "434246")
-
-
-def power(x, p):
-    return np.sign(x) * np.abs(x) ** p
-
-
-def loft(m, mat, rows, sides=22, samples=3, e=1, fold=0):
-    """Horizontal cross-sections, including asymmetric and gathered fabric."""
-    x, y, z, w, d = curve(rows, samples).T[:, :, None]
-    a = np.linspace(0, tau, sides + 1)[None, :]
-    r = 1 + fold * (np.cos(6 * a + 0.13 * z) + 0.47 * np.sin(9 * a - 0.13 * z))
-    p = np.stack(
-        [x + w * r * power(np.cos(a), e), y + d * r * power(np.sin(a), e), z + 0 * a],
-        axis=-1,
-    )
-    m.patch(mat, p)
-    return p
-
-
-def sweep(m, mat, rows, sides=14, samples=3, fold=0, axis=None):
-    """Transport a soft oval section along a limb or a piece of cloth."""
-    data = curve(rows, samples)
-    path = data[:, :3]
-    t = unit(np.gradient(path, axis=0))
-    if axis is None:
-        axis = np.eye(3)[np.argmin(np.max(np.abs(t), axis=0))]
-    b = unit(np.cross(t, axis))
-    a = np.cross(b, t)
-    theta = np.linspace(0, tau, sides + 1)[None, :, None]
-    u = np.linspace(0, 1, len(path))[:, None, None]
-    r = 1 + fold * (np.sin(5 * theta + 3 * u) + 0.48 * np.sin(9 * theta - 4 * u))
-    surface = path[:, None] + r * (
-        np.cos(theta) * a[:, None] * data[:, None, 3:4]
-        + np.sin(theta) * b[:, None] * data[:, None, -1:]
-    )
-    m.patch(mat, surface)
-    return surface
-
-
-def line(m, mat, points, r=0.15, n=6, samples=3):
-    p = curve(points, samples)
-    if isinstance(r, tuple):
-        r = np.interp(np.linspace(0, 1, len(p)), np.linspace(0, 1, len(r)), r)
-    m.wire(mat, p, r, sides=n)
 
 
 def blade(m, mat, points, thickness=0.5, edge=True):
@@ -141,7 +97,7 @@ def sandals(m, x, y, z, angle):
         ty = -15.52 + 0.22 * i + 0.126 * i * i
         shoe.oval(SKIN, (tx, ty, 3.54), (d, 1.94, d * 0.95), 0.83, 12, 8)
         shoe.oval(
-            (102, "faf9f7"),
+            (102, "fad0b5"),
             (tx, ty - 0.86, 3.54 + d * 0.88),
             (d * 0.63, 0.68, 0.115),
             0.68,
@@ -555,7 +511,7 @@ def arms(m):
         )
         for q in (b, c):
             sweep(m, INK, [(*(q - t * 0.21), 4.75), (*(q + t * 0.22), 4.81)], 16)
-    # Relaxed gloved fingers. Each knuckle follows a separate arc.
+    # Relaxed bare fingers. Each knuckle follows a separate arc.
     for palm, theta, xdir in [
         ((-12.7, -46.8, 56.5), 0.17, 1),
         ((-3.75, -38.7, 92.9), -0.71, -1),
@@ -570,7 +526,7 @@ def arms(m):
 
         sweep(
             m,
-            GLOVE,
+            SKIN,
             [
                 (*pos(0, 2.1, -5), 3.7, 2.8),
                 (*pos(0, 0, -1), 4.35, 2.4),
@@ -589,7 +545,7 @@ def arms(m):
             drift = 0.6 if theta > 0 else 3.25
             sweep(
                 m,
-                GLOVE,
+                SKIN,
                 [
                     (*base, 1.09),
                     (*(base + [0.04, -0.15, l * -0.36]), 1.06),
@@ -600,10 +556,10 @@ def arms(m):
                 10,
                 3,
             )
-            m.oval(CLOTH, base + [0, -0.8, -0.25], (0.87, 0.41, 1.13), sides=10, rows=6)
+            m.oval(SKIN, base + [0, -0.8, -0.25], (0.87, 0.41, 1.13), sides=10, rows=6)
         sweep(
             m,
-            GLOVE,
+            SKIN,
             [
                 (*pos(2.42 * xdir, 1, -2.61), 1.81),
                 (*pos(4.4 * xdir, 1.33, 0.53), 1.49),
@@ -925,7 +881,7 @@ def build(part, grid):
     skirt(m)
     part("Мадара • нагрудник и наплечники")
     trunk(m)
-    part("Мадара • рукава и перчатки")
+    part("Мадара • рукава и кисти")
     arms(m)
     part("Мадара • грива")
     mane(m)

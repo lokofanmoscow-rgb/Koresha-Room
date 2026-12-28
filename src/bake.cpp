@@ -321,7 +321,7 @@ Vec lighting(Vertex v) {
                    (.095f + .16f * dz)) / (.6f + dz);
     light = light + Vec{1, .72, .44} * (ao * f);
   };
-  // The picture light above Valera’s sofa is higher than the side lights.
+  // Both sofas have raised picture lights.
   if (hasDisplay && p.y < -2.3f)
     posterLight(p.x + .67f, 2.9f + p.y, 3.03f);
   if (p.z < 2.56f) {
@@ -339,11 +339,11 @@ Vec lighting(Vertex v) {
         posterLight(p.y - y, 3.f - p.x);
     if (hasCabinet && p.x > 2.4f)
       posterLight(p.y, 3.f - p.x);
-    if (hasCabinet && p.y < -2.3f)
-      for (float x : {.49f, -1.11f})
-        posterLight(p.x - x, 2.9f + p.y);
   }
   if (hasCabinet) {
+    if (p.y < -2.3f)
+      for (float x : {.49f, -1.11f})
+        posterLight(p.x - x, 2.9f + p.y, 2.90f);
     // Amber evening light from the large west window.
     light = light +
             Vec{.41f, .15f, .035f} * (day + .36f * sun + .17f * proximity * ao);

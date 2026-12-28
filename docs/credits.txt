@@ -68,6 +68,10 @@ The small coat of arms of Saint Petersburg uses the crossed anchors and
 sceptre from the same package (spe.svg) on a shaped shield.
 Official state and municipal symbols, Russian Civil Code art. 1259(6).
 
+Комнаты Валеры и Дамира
+Цвета доспехов Мадары Учихи подобраны по присланному изображению фигурки.
+Текстура лица и волос Кака создана по фотографии, предоставленной пользователем.
+
 Комната Славы
 
 Государственный гимн Республики Бурятия «Песня о родной земле».

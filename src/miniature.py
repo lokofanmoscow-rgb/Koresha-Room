@@ -66,3 +66,47 @@ class Model:
             return np.sign(p) * np.abs(p) ** n
 
         self.patch(mat, center + exp(power) * size, exp(2 - power) / size)
+
+
+def power(x, p):
+    return np.sign(x) * np.abs(x) ** p
+
+
+def loft(m, mat, rows, sides=22, samples=3, e=1, fold=0):
+    """Horizontal cross-sections, including asymmetric and gathered fabric."""
+    x, y, z, w, d = curve(rows, samples).T[:, :, None]
+    a = np.linspace(0, tau, sides + 1)[None, :]
+    r = 1 + fold * (np.cos(6 * a + 0.13 * z) + 0.47 * np.sin(9 * a - 0.13 * z))
+    p = np.stack(
+        [x + w * r * power(np.cos(a), e), y + d * r * power(np.sin(a), e), z + 0 * a],
+        axis=-1,
+    )
+    m.patch(mat, p)
+    return p
+
+
+def sweep(m, mat, rows, sides=14, samples=3, fold=0, axis=None):
+    """Transport a soft oval section along a limb or a piece of cloth."""
+    data = curve(rows, samples)
+    path = data[:, :3]
+    t = unit(np.gradient(path, axis=0))
+    if axis is None:
+        axis = np.eye(3)[np.argmin(np.max(np.abs(t), axis=0))]
+    b = unit(np.cross(t, axis))
+    a = np.cross(b, t)
+    theta = np.linspace(0, tau, sides + 1)[None, :, None]
+    u = np.linspace(0, 1, len(path))[:, None, None]
+    r = 1 + fold * (np.sin(5 * theta + 3 * u) + 0.48 * np.sin(9 * theta - 4 * u))
+    surface = path[:, None] + r * (
+        np.cos(theta) * a[:, None] * data[:, None, 3:4]
+        + np.sin(theta) * b[:, None] * data[:, None, -1:]
+    )
+    m.patch(mat, surface)
+    return surface
+
+
+def line(m, mat, points, r=0.15, n=6, samples=3):
+    p = curve(points, samples)
+    if isinstance(r, tuple):
+        r = np.interp(np.linspace(0, 1, len(p)), np.linspace(0, 1, len(r)), r)
+    m.wire(mat, p, r, sides=n)

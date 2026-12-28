@@ -119,6 +119,8 @@ maps = {
     76: "only.png",
     77: "myavs.png",
     92: "note.png",
+    111: "kaka.jpg",
+    116: "kaka.jpg",
 }
 
 
@@ -189,6 +191,9 @@ def mat(col, k):
         if k == 40:
             bs.inputs["Roughness"].default_value = 0.24
             bs.inputs["Coat Weight"].default_value = 0.22
+        if k in (101, 113):
+            bs.inputs["Roughness"].default_value = 0.32
+            bs.inputs["Coat Weight"].default_value = 0.44
         if k in (33, 42):
             nodes = m.node_tree.nodes
             noise = nodes.new("ShaderNodeTexNoise")
@@ -1134,7 +1139,7 @@ if private:
         "Наличники",
         "Дверь",
     }
-    if valera:
+    if valera or damir:
         shared.add("Кожаный диван")
     if slava or sergey:
         shared.add("Проигрыватель")
@@ -1189,6 +1194,10 @@ if private:
         build_balloon(select_part, grid)
     elif damir:
         from damir import build_bag, build_cabinet, build_dish
+        import kaka
+
+        if "--echo" not in sys.argv:
+            kaka.build(select_part, grid)
 
         build_cabinet(select_part, box, cyl, rod, soft, frame, grid, krombacher)
         build_dish(select_part, grid, soft, ty)
@@ -1225,8 +1234,9 @@ if private:
             pts = p * (-1, -1, 1) + (door_x + next_door, 0, 0)
             groups.setdefault(key, []).append((pts, n * (-1, -1, 1), uv, f))
 
-    # Keep the print and its light clear of the tallest hair spikes.
-    meme_x, meme_lift = -0.67, 0.47
+    # Centre the seated figures under the prints. Raise the lights with them.
+    sofa_x = -0.67 if valera else -0.31
+    poster_lift = 0.47 if valera else 0.34 if damir else 0
     entry_posters = "Постеры • Рубин и Спартак"
     if valera:
         entry_posters = "Постер • Ожидание и реальность"
@@ -1246,7 +1256,7 @@ if private:
         ]
         if damir
         else [
-            (27, meme_x, 1.84, 1.84 * 992 / 1585),
+            (27, sofa_x, 1.84, 1.84 * 992 / 1585),
             (28, 1.52, 1.12, 1.12),
             (29, 0.08, 1.12, 1.12),
             (30, -1.5, 1.44, 1.08),
@@ -1325,18 +1335,28 @@ for (label, c, k), items in sorted(groups.items(), key=lambda item: item[0][2]):
     offsets = np.cumsum([0] + [len(p) for p in pos[:-1]])
     idx = np.concatenate([q + o for q, o in zip(quads, offsets)]).astype("i")
     p, n, uv = map(np.concatenate, (pos, nor, tex))
-    if valera and (label == "Кожаный диван" or label.startswith("Мадара •")):
+    if (valera or damir) and (
+        label == "Кожаный диван" or label.startswith(("Мадара •", "Кака •"))
+    ):
         # Keep the seat height and depth, including the contact points of
         # both sandals. Only the sofa is narrower between door and lamp.
         if label == "Кожаный диван":
-            p[:, 0] *= 0.7
-            n[:, 0] /= 0.7
+            width = 0.7 if valera else 0.74
+            if damir:
+                # Deep petrol leather, ochre piping and warm ivory pillows.
+                c = {
+                    "723416": "142b32", "a45127": "234450", "b46534": "325762",
+                    "673219": "16282a", "c0773b": "b39263", "cf8246": "af9467",
+                    "164443": "8c422d", "d3a66a": "dec79e",
+                }.get(c, c)
+            p[:, 0] *= width
+            n[:, 0] /= width
             n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-10)
-        p = p * (-1, -1, 1) + (meme_x, 0, 0)
+        p = p * (-1, -1, 1) + (sofa_x, 0, 0)
         n *= (-1, -1, 1)
     if private and label == entry_posters:
         # Rotate frames, prints and lamps together onto the entrance wall.
-        p = p[:, [1, 0, 2]] * (1, -1, 1) + (0, 0.10, meme_lift if valera else 0)
+        p = p[:, [1, 0, 2]] * (1, -1, 1) + (0, 0.10, poster_lift)
         n = n[:, [1, 0, 2]] * (1, -1, 1)
     if label == "Афиша • Макс Корж":
         p[:, 0] -= 0.16
@@ -1434,8 +1454,8 @@ if private:
     for k, y, _, _ in posters:
         source, target = (2.75, y, 2.5), (3, y, 1.7)
         if on_entrance_wall(k):
-            lift = meme_lift if valera else 0
-            source, target = (y, -2.65, 2.5 + lift), (y, -2.9, 1.7 + lift)
+            source = (y, -2.65, 2.5 + poster_lift)
+            target = (y, -2.9, 1.7 + poster_lift)
         light("Постер", source, (1, 0.87, 0.69), 8, 0.57, target)
     light("Стол", (0, -0.8, 2.2), (1, 0.95, 0.9), 24, 1.15, (0, ty, 0.97))
     if damir:
