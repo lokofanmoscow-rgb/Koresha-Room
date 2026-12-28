@@ -1,4 +1,4 @@
-import { moveInMaze, seam } from "./backrooms.js";
+import { mazeWalkSpeed, moveInMaze, seam } from "./backrooms.js";
 
 const { min, max, abs, atan2, cos, sin, PI } = Math;
 const clamp = (x, a, b) => min(b, max(x, a));
@@ -51,7 +51,7 @@ export class Journey {
     );
   }
   speed(y) {
-    if (!this.upper) return 2.12;
+    if (!this.upper) return mazeWalkSpeed;
     const v = y - this.y;
     // Slow down near the sill for precise entry with a touch joystick.
     if (v > this.end) return 2.12 + 4.38 * ease((v - this.end) / 5);

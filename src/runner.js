@@ -12,7 +12,7 @@ const cut = `
   }
 `;
 
-export function createRunner(bytes, maze) {
+export function createRunner(bytes, maze, random = Math.random) {
   const { buffer, byteOffset } = bytes;
   const [count, faces, links, samples] = new Uint32Array(buffer, byteOffset, 4);
   const stride = 16 * links;
@@ -103,7 +103,7 @@ export function createRunner(bytes, maze) {
   mesh.visible = false;
   maze.add(mesh);
 
-  const events = new Glimpses(maze.userData.walls);
+  const events = new Glimpses(maze.userData.walls, random);
   function reset() {
     mesh.visible = false;
     events.reset();
@@ -119,16 +119,15 @@ export function createRunner(bytes, maze) {
       return changed;
     }
     const age = now - events.since;
-    const distance = run.start + age * speed;
+    const distance = run.start + age * run.speed;
     mesh.visible = true;
     mesh.position.set(run.x + distance * run.dx, run.y + distance * run.dy, 0);
     mesh.rotation.z = Math.atan2(run.dy, run.dx);
     const [limit, tilt] = occlusion(run, x, y);
     uniforms.edge.value.set((limit - distance) / scale, tilt);
 
-    // Enter mid-stride so the torso clears the corner first, followed by
-    // the planted foot and trailing arm over the next eight frames.
-    const frame = (5 + age * 60) % samples;
+    // Keep the planted foot in sync with travel at either speed.
+    const frame = (5 + age * 60 * (run.speed / speed)) % samples;
     const index = Math.floor(frame) * stride;
     const f = frame % 1;
     for (let i = 0; i < stride; i++) {

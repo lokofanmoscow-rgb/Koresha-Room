@@ -1,3 +1,5 @@
+import { mazeWalkSpeed } from "./backrooms.js";
+
 // Plan short, sideways runs behind real partitions. All coordinates here
 // are in the same XY space as the Blender floor plan and its colliders.
 const { abs, min, max, hypot, cos, sin, tan, PI } = Math;
@@ -8,14 +10,14 @@ export const speed = 8.25 * scale;
 export const duration = 0.18;
 
 // Segment vs. the plan rectangles, including the pile of furniture.
-export function blocked(walls, x, y, u, v) {
+export function blocked(walls, x, y, u, v, pad = 0) {
   const dx = u - x || 1e-10,
     dy = v - y || 1e-10;
   for (let i = 0; i < walls.length; i += 4) {
-    const a = (walls[i] - x) / dx,
-      b = (walls[i + 2] - x) / dx;
-    const c = (walls[i + 1] - y) / dy,
-      d = (walls[i + 3] - y) / dy;
+    const a = (walls[i] - pad - x) / dx,
+      b = (walls[i + 2] + pad - x) / dx;
+    const c = (walls[i + 1] - pad - y) / dy,
+      d = (walls[i + 3] + pad - y) / dy;
     if (max(0, min(a, b), min(c, d)) <= min(1, max(a, b), max(c, d)))
       return true;
   }
@@ -75,7 +77,13 @@ function corners(walls) {
             break;
           }
         }
-        if (free) runs.push({ x, y, dx, dy, fx, fy, side });
+        if (free) {
+          runs.push({
+            x, y, dx, dy, fx, fy, side,
+            along: dx ? width : length,
+            back: dx ? length : width,
+          });
+        }
       }
     }
   }
@@ -105,6 +113,67 @@ export function occlusion(run, x, y) {
   return [edge + 0.045, (edge / gap) * run.side];
 }
 
+export const dashSpeed = 16;
+const dashStart = -2.5;
+const maxDash = 0.32;
+const travel = maxDash * mazeWalkSpeed;
+// Bounds of the Blender sprint cycle in metres, including its shadow.
+const tail = 0.72, reach = 1.16, halfWidth = 0.34;
+
+function closePass(run, walls, foreground, eye, pitch, turn, depth, across) {
+  if (depth < 1.7 || depth > 4 || across < 0.25 || across > 3.2) return null;
+
+  // Project the whole trailing limb past the corner, even if the player
+  // walks towards the opening. Either the partition spans the rest of the
+  // sprint or it extends back alongside the player, as in a side passage.
+  const end =
+    tail + 0.06 + ((gap + halfWidth) * (across + travel)) / (depth - gap - travel);
+  if (end > dashStart + dashSpeed * maxDash) return null;
+  if (
+    end + reach > run.along &&
+    (across < travel || depth + travel > gap + run.back)
+  )
+    return null;
+  const { x, y, dx, dy, fx, fy } = run;
+  const edge = cornerEdge(depth, across);
+  const corner = screen(eye, x + dx * edge, y + dy * edge) * turn;
+  if (corner < -0.75 || corner > 0.9) return null;
+
+  // Enter from just outside the side of the screen being revealed. Test
+  // both sides of the first pose against the pitched camera's side plane.
+  const ahead = dashStart + 0.74; // reach on frame 5, mid-stride
+  for (const offset of [-halfWidth, halfWidth]) {
+    const u = x + dx * ahead + fx * offset - eye.x;
+    const v = y + dy * ahead + fy * offset - eye.y;
+    const forward =
+      (u * eye.fx + v * eye.fy) * cos(pitch) +
+      max(-1.52 * sin(pitch), 0.3 * sin(pitch));
+    if ((u * eye.fy - v * eye.fx) * turn <= forward * eye.width)
+      return null;
+  }
+  // corners() checked the approach. Also check the deeper exit and the
+  // sight lines across the sprint so a pillar cannot replace the corner.
+  const ex = x + dx * (end + reach),
+    ey = y + dy * (end + reach);
+  if (abs(ex) > 24 || ey < 0 || ey > 52.8) return null;
+  if (blocked(walls, x, y, ex, ey, halfWidth)) return null;
+  for (const s of [dashStart, dashStart / 2, edge - 0.04]) {
+    const u = x + dx * s,
+      v = y + dy * s;
+    if (
+      blocked(walls, eye.x, eye.y, u, v) ||
+      blocked(foreground, eye.x, eye.y, u, v)
+    )
+      return null;
+  }
+  return {
+    ...run,
+    start: dashStart,
+    speed: dashSpeed,
+    duration: (end - dashStart) / dashSpeed,
+  };
+}
+
 export class Glimpses {
   constructor(walls, random = Math.random) {
     this.walls = walls;
@@ -120,6 +189,7 @@ export class Glimpses {
     this.previous = null;
     this.recent = [];
     this.ready = 0;
+    this.nearWait = 0;
     this.remaining = 3 + this.random() * 2;
   }
 
@@ -129,8 +199,11 @@ export class Glimpses {
     const step = old ? hypot(old.x - x, old.y - y) : 0;
     if (step > 1)
       this.reset(); // Jump back to the tape.
-    else this.remaining -= step;
-    if (this.run && now - this.since >= duration) this.run = null;
+    else {
+      this.remaining -= step;
+      this.nearWait -= step;
+    }
+    if (this.run && now - this.since >= this.run.duration) this.run = null;
     const height = tan((fov * PI) / 360);
     const eye = {
       now,
@@ -153,7 +226,12 @@ export class Glimpses {
     )
       return null;
 
-    const turning = eye.fx * before.fx + eye.fy * before.fy < 0.94;
+    const alignment = eye.fx * before.fx + eye.fy * before.fy;
+    const turning = alignment < 0.94;
+    // A turn of at least 105 degrees within the recent walk. Use the
+    // direction of this frame's turn so sweeping through ±π is seamless.
+    const nearby = alignment < -0.26 && fov >= 54 && abs(pitch) < 0.38;
+    const turn = Math.sign(old.fy * eye.fx - old.fx * eye.fy);
     let best = -Infinity;
     for (const run of this.runs) {
       const { dx, dy, fx, fy } = run;
@@ -161,8 +239,23 @@ export class Glimpses {
         v = run.y - y;
       const depth = u * fx + v * fy,
         across = u * dx + v * dy;
-      if (depth < 13 || depth > 28 || across < 0.95 || across > depth * 0.64)
+      if (depth < 13) {
+        if (!nearby || !turn || this.nearWait > 0) continue;
+        if (this.last && hypot(run.x - this.last.x, run.y - this.last.y) < 5)
+          continue;
+        const pass = closePass(
+          run, this.walls, this.foreground, eye, pitch, turn, depth, across,
+        );
+        if (!pass) continue;
+        // One roll per opportunity, never one per rendered frame.
+        this.nearWait = 3;
+        if (this.random() < 0.28) {
+          this.run = pass;
+          break;
+        }
         continue;
+      }
+      if (depth > 28 || across < 0.95 || across > depth * 0.64) continue;
       if (this.last && hypot(run.x - this.last.x, run.y - this.last.y) < 5)
         continue;
       // Start half a silhouette short of the sightline, even at an angle.
@@ -197,7 +290,7 @@ export class Glimpses {
         abs(depth - 18) * 0.04 +
         this.random() * 0.42;
       if (score > best) {
-        this.run = { ...run, start };
+        this.run = { ...run, start, speed, duration };
         best = score;
       }
     }

@@ -10,9 +10,10 @@ import {
   scale,
   duration,
   speed,
+  dashSpeed,
 } from "../src/glimpse.js";
 import { createRunner } from "../src/runner.js";
-import { seam } from "../src/backrooms.js";
+import { mazeWalkSpeed, seam } from "../src/backrooms.js";
 
 const asset = (name) =>
   gunzipSync(readFileSync(new URL("../docs/" + name, import.meta.url)));
@@ -194,6 +195,98 @@ function exposedFraction(mesh) {
   }
   return visible / position.count;
 }
+
+// Walk north along the long corridor, then turn back towards the opening.
+function* lookBack(fps, angle = Math.PI, stop = 37.75) {
+  for (let i = -2 * fps; i <= fps; i++) {
+    const t = i / fps;
+    const yaw = Math.PI - angle * Math.min(1, Math.max(0, t * 2));
+    yield [2 + t, 11.75, stop + Math.min(0, t * mazeWalkSpeed), yaw];
+  }
+}
+
+for (const [fps, aspect, fov] of [
+  [20, 0.48, 89],
+  [60, 1.56, 65],
+]) {
+  test("A close pass clears the wall on approach at " + fps + " fps", () => {
+    const maze = new Group();
+    maze.userData.walls = walls;
+    const runner = createRunner(asset("runner.bin"), maze, () => 0);
+    const { mesh } = runner;
+    const g = new Glimpses(walls, () => 0);
+    let pass, first, lastExposure;
+    let crossed = false;
+    const startY = 37.75 - 2 * mazeWalkSpeed;
+    assert.equal(blocked(walls, 11.75, startY, 11.75, 37.75, 0.2), false);
+    for (const [now, x, stop, yaw] of lookBack(fps)) {
+      const y = stop - (pass ? (now - first) * mazeWalkSpeed : 0);
+      const run = g.update(now, x, y, yaw, 0, fov, aspect);
+      runner.update(now, [seam.x - x, seam.y - y, 1.52, yaw, 0, fov], aspect);
+      assert.equal(mesh.visible, Boolean(run));
+      if (!run) continue;
+      const { x: u, y: v } = mesh.position;
+      const forward = -(u - x) * Math.sin(yaw) - (v - y) * Math.cos(yaw);
+      const right = -(u - x) * Math.cos(yaw) + (v - y) * Math.sin(yaw);
+      const onScreen =
+        Math.abs(right) < forward * Math.tan((fov * Math.PI) / 360) * aspect;
+      if (!pass) {
+        pass = run;
+        first = now;
+        assert.equal(onScreen, false);
+        assert.equal(run.speed, dashSpeed);
+        assert.ok(run.speed > speed * 2 && run.duration <= 0.32);
+      }
+      assert.equal(run, pass);
+      lastExposure = exposedFraction(mesh);
+      if (onScreen && Math.hypot(u - x, v - y) < 2.5 && lastExposure > 0.9) {
+        assert.equal(blocked(walls, x, y, u, v), false);
+        crossed = true;
+      }
+    }
+    assert.ok(crossed);
+    assert.equal(lastExposure, 0);
+    maze.traverseVisible((obj) => assert.ok(!obj.isMesh));
+
+    // At despawn even the extremities must be behind a physical wall,
+    // for any direction the player could have walked during the sprint.
+    const end = pass.start + pass.duration * pass.speed;
+    const travel = mazeWalkSpeed * pass.duration;
+    for (let i = 0; i < 16; i++) {
+      const x = 11.75 + travel * Math.cos((i * Math.PI) / 8);
+      const y = 37.75 + travel * Math.sin((i * Math.PI) / 8);
+      for (const s of [end - 0.72, end + 1.16]) {
+        for (const d of [-0.34, 0.34]) {
+          const u = pass.x + pass.dx * s + pass.fx * d;
+          const v = pass.y + pass.dy * s + pass.fy * d;
+          assert.ok(blocked(walls, x, y, u, v));
+        }
+      }
+    }
+  });
+}
+
+test("A close pass needs a full escape route and only rolls once per turn", () => {
+  const wall = [10.2, 36, 10.8, 46.8];
+  function attempt(plan, { angle, stop, fov = 65, random = () => 0, side = 1 } = {}) {
+    const g = new Glimpses(plan, random);
+    for (const [now, x, y, yaw] of lookBack(60, angle, stop))
+      g.update(now, side * x, y, side * yaw, 0, fov, 1.56);
+    return g.last;
+  }
+  assert.equal(attempt(wall).speed, dashSpeed);
+  assert.equal(attempt([-10.8, 36, -10.2, 46.8], { side: -1 }).dx, 1);
+  assert.equal(attempt(wall, { angle: Math.PI / 2 }), null);
+  assert.equal(attempt(wall, { fov: 38 }), null);
+  assert.equal(attempt([]), null);
+  assert.equal(attempt([10.2, 36, 10.8, 36.72]), null); // pillar
+  assert.equal(attempt([...wall, 8.6, 35, 9.3, 35.8]), null); // blocked exit
+  assert.equal(attempt([10.2, 36, 10.8, 39], { stop: 38.75 }), null);
+  let rolls = 0;
+  const random = () => (++rolls === 2 ? 0.28 : 0);
+  assert.equal(attempt(wall, { random }), null);
+  assert.equal(rolls, 2); // initial walk distance and one failed chance
+});
 
 test("The packed runner animates, hides with its shadow and resets on leaving", () => {
   const maze = new Group();

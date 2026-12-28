@@ -1,6 +1,7 @@
 // Both meshes face the same way. The yellow side begins at the far wall of
 // the fifth room, and is only drawn when the player's eyes have crossed it.
 export const seam = { x: 1.36, y: -26.55, half: 0.53 };
+export const mazeWalkSpeed = 2.12;
 // Keep the lens just in front of the flush window. Blend back to normal
 // clearance past the jambs so strafing can never catch the player there.
 export const eastWindow = {
