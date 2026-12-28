@@ -3,6 +3,7 @@ import {
   scanTime,
   duration as signalDuration,
 } from "./terminal.js";
+import { createStandings } from "./standings.js";
 import { createLift } from "./lift.js";
 import { createRunner } from "./runner.js";
 import { upperAudio, liftEffects } from "./upper-audio.js";
@@ -180,7 +181,7 @@ const fragmentShader = `
     // Creases where the painter's tape bends around the dado rail.
     col*=.78+.22*abs(n.y)+.04*sin(23.*P.z+9.*P.x);
   #endif
-  #if K==48
+  #if K==48 || K==117
     gl_FragColor=vec4(texture2D(pic,U).rgb,1.);return;
   #endif
   #if K==11
@@ -433,7 +434,9 @@ const roomRoutes = {
 };
 const portal = $("#portal");
 const monitor = createMonitor();
+const standings = createStandings(art, show, () => stand(performance.now()));
 const screenCenter = new T.Vector3(0.28, -21.039, 1.203);
+const footballCenter = new T.Vector3(2.661, 0.75, 1.203);
 let seated = null;
 // Each connecting door is rendered once, from either side. Its pivot uses
 // the local coordinates from the Blender scene that owns the door mesh.
@@ -575,6 +578,7 @@ function decode(bytes, textures, index) {
         k === 52 ? "flock.webp" : k === 54 ? "baffle.webp" : "pile.webp",
       );
     if (k === 48) return monitor.texture;
+    if (k === 117) return standings.texture;
     if (k >= 28 && k <= 30) return byName(galleries[index][k - 28] + ".jpg");
     if (k >= 10 && k <= 21) return textures[k - 10];
     return labels[k] ? byName(labels[k]) : null;
@@ -739,15 +743,8 @@ function pose(i) {
       thin ? 89 : clamp(108 / ratio, 62, 81),
     ],
     [1.26, -1.42, 1.45, PI, -0.42, thin ? 79 : 60],
-    // Direct link to the new wall, without an extra navigation button.
-    [
-      0.42,
-      0.69,
-      1.65,
-      PI / 2,
-      0.055,
-      clamp((2 * Math.atan(0.465 / ratio) * 180) / PI, 51, 108),
-    ],
+    // The referee and the shared computer, including the chair.
+    [-0.08, 0.75, 1.56, PI / 2, -0.06, fit(0.68, 0.47)],
     [1.39, -1.36, 1.45, PI / 2, 0, thin ? 82 : 62],
     [0.52, 0.41, 1.65, PI, -0.07, thin ? clamp(46 / ratio, 76, 110) : 50],
     [-1.54, -1.57, 1.49, PI, -0.18, thin ? 88 : 67],
@@ -963,6 +960,16 @@ function pose(i) {
     // 96–97: seated portrait, then head and collar.
     [0.38, -11.4, 1.02, -0.044, -0.236, fit(0.825, 0.445)],
     [0.31, -10.54, 1.354, 0, -0.072, fit(0.325, 0.213)],
+    // 98–99: the shared computer and the seated view.
+    [1.3, 0.75, 1.47, PI / 2, -0.26, fit(0.62, 0.85)],
+    [
+      1.91,
+      0.75,
+      1.203,
+      PI / 2,
+      0,
+      clamp((360 / PI) * Math.atan(max(0.4, 0.572 / ratio)), 30, 144),
+    ],
   ];
   return poses[i];
 }
@@ -1136,6 +1143,8 @@ function positionPortal() {
   if (active === 6 && nearBed()) candidate(bed, bed, "Лечь");
   if (active === 6 && view !== 73 && view !== 74 && inReach(drink.handle))
     candidate(drink, drink.handle, "Выпить");
+  if (active === 0 && inReach(footballCenter))
+    candidate(standings, footballCenter, "Сесть");
   if (active === 4 && inReach(screenCenter))
     candidate(monitor, screenCenter, "Сесть");
   if (
@@ -1244,7 +1253,7 @@ function useDoor(door) {
   }
   if (door === bed) return toggleBed();
   if (door === drink) return startDrink();
-  if (door === monitor) return sit();
+  if (door === monitor || door === standings) return sit();
   if (door === cabinet) return toggleCabinet();
   if (door === shelves) return toggleShelves();
   const entering = door.from === active;
@@ -1351,7 +1360,7 @@ function resize() {
   if (view >= 0 && !(resting && anim)) go(view, true);
   if (seated && seated.fromView >= 0) seated.from = pose(seated.fromView);
   if (seated && seated.signal !== null && seated.stand === null)
-    setPose(pose(43));
+    setPose(pose(seated.seat));
   dirty = true;
 }
 const keys = new Set();
@@ -1497,6 +1506,14 @@ function walk(dt) {
     oldY = y;
   x = clamp(x + dx, -2.5, 2.32);
   y = clamp(y + dy, x < -0.76 ? -2.35 : x < 0.68 ? -2.59 : -2.06, 1.68);
+  // Slide along the east-wall desk and the back of its chair.
+  for (const [halfWidth, front] of [[1.24, 1.93], [0.48, 1.3]]) {
+    if (x > front && Math.abs(y - footballCenter.y) < halfWidth) {
+      if (Math.abs(oldY - footballCenter.y) >= halfWidth)
+        y = footballCenter.y + Math.sign(oldY - footballCenter.y) * halfWidth;
+      else x = front;
+    }
+  }
   if ((shelves.open || shelves.tween) && x > 1.62) {
     for (const leaf of shelves.leaves) {
       const centre = leaf.local[1];
@@ -1613,15 +1630,19 @@ function draw() {
     }
   }
   if (seated && seated.signal !== null && seated.stand === null) {
-    // At the seat the monitor faces the camera squarely. Composite the very
-    // same canvas over its projected corners, leaving the room GPU-idle.
-    const corner = target.copy(screenCenter);
-    corner.x -= 0.405;
+    // Project the upper left corner of the 16:9 panel on either wall.
+    const { panel } = seated.computer;
+    const corner = target.copy(seated.center);
+    if (seated.computer === standings) corner.y += 0.405;
+    else corner.x -= 0.405;
     corner.z += 0.455625 / 2;
     corner.project(camera);
-    monitor.panel.style.width = -corner.x * innerWidth + "px";
-    monitor.panel.style.height = corner.y * innerHeight + "px";
-    if (!monitor.panel.isConnected) document.body.append(monitor.panel);
+    panel.style.width = -corner.x * innerWidth + "px";
+    panel.style.height = corner.y * innerHeight + "px";
+    if (!panel.isConnected) {
+      document.body.append(panel);
+      panel.querySelector("button")?.focus({ preventScroll: true });
+    }
   }
   dirty = false;
   positionPortal();
@@ -1630,7 +1651,7 @@ function draw() {
     positionVinyl(active === 4 ? noizeDisc : anthemDisc);
     return;
   }
-  if (active || crossing || view === catView || !portal.hidden) {
+  if (active || crossing || seated || view === catView || !portal.hidden) {
     read.hidden = pin.hidden = $("#vinyl").hidden = true;
     near = false;
     return;
@@ -1686,8 +1707,10 @@ function drinkFrame(now) {
   drink.update(t);
 }
 function sit() {
-  if (active !== 4 || seated || crossing) return;
-  if (!inReach(screenCenter)) return go(42);
+  if ((active !== 4 && active !== 0) || seated || crossing) return;
+  const football = active === 0;
+  const center = football ? footballCenter : screenCenter;
+  if (!inReach(center)) return go(football ? 98 : 42);
   resetControls();
   const fromView = view;
   manual();
@@ -1695,6 +1718,9 @@ function sit() {
   $("#vinyl").hidden = true;
   portal.hidden = true;
   seated = {
+    computer: football ? standings : monitor,
+    center,
+    seat: football ? 99 : 43,
     fromView,
     from: position(),
     start: performance.now(),
@@ -1705,8 +1731,8 @@ function sit() {
   };
 }
 function stand(t) {
-  monitor.panel.remove();
-  monitor.draw();
+  seated.computer.panel.remove();
+  seated.computer.draw();
   seated.stand = t;
   seated.exitFrom = position();
   canvas.setAttribute(
@@ -1728,16 +1754,18 @@ function computerFrame(t) {
   }
   if (t - s.start < s.move) {
     const f = clamp((t - s.start) / s.move, 0, 1);
-    const next = interpolate(s.from, pose(43), f);
+    const next = interpolate(s.from, pose(s.seat), f);
     // Keep eyes above the chair back until the seat is reached.
     next[2] = max(next[2], 1.22 + 0.12 * Math.sin(PI * f) - 0.017 * f);
     setPose(next);
     return;
   }
   if (s.signal === null) {
-    setPose(pose(43));
+    setPose(pose(s.seat));
     s.signal = t;
+    if (s.computer === standings) standings.draw(false);
   }
+  if (s.computer === standings) return;
   const elapsed = t - s.signal;
   if (elapsed >= signalDuration) return stand(t);
   // Keep the 100% frame visible even when the previous frame took longer
@@ -1906,7 +1934,7 @@ function portraitView() {
   return kirillPreview;
 }
 
-function show(type, id) {
+function show(type, id, description) {
   keys.clear();
   if (active === 5 && runner.mesh.visible) {
     runner.reset();
@@ -1923,7 +1951,7 @@ function show(type, id) {
   } else if (type !== "help") {
     const img = new Image();
     img.src = type === "kirill" ? portraitView() : art(type + ".jpg");
-    img.alt = {
+    img.alt = description ?? {
       receipt: "Чек из паба Моллис",
       travel: "Карта путешествий Сергея",
       kirill: "Портрет Кирилла",
@@ -2175,6 +2203,14 @@ function pick(a, b) {
     }
     return;
   }
+  const { x: px, y: py, z: pz } = hit.point;
+  if (
+    k === 117 ||
+    (pz > 0.04 && pz < 1.48 && px < 2.98 &&
+      ((px > 2.1 && Math.abs(py - footballCenter.y) < 1.07) ||
+        (px > 1.42 && Math.abs(py - footballCenter.y) < 0.34)))
+  )
+    return sit();
   if (
     k === 77 ||
     k === 78 ||
@@ -2305,7 +2341,8 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   if (seated) {
-    if (e.code === "Escape" && seated.stand === null) stand(performance.now());
+    if (e.code === "Escape" && !e.repeat && !modal.open && seated.stand === null)
+      stand(performance.now());
     return;
   }
   if (
@@ -2482,7 +2519,7 @@ async function start() {
     ...textures
   ] = await Promise.all([
     prepareBook(art).then(done),
-    geometryBytes("room.bin?v=41"),
+    geometryBytes("room.bin?v=51"),
     geometryBytes("valera.bin?v=50"),
     geometryBytes("damir.bin?v=50"),
     geometryBytes("slava.bin?v=35"),
@@ -2546,6 +2583,8 @@ async function start() {
     "kirill-posters": [6, 68],
     "kirill-zenit": [6, 69],
     referee: [0, 5],
+    "football-pc": [0, 98],
+    standings: [0, 98],
     book: [0, 6],
     vinyl: [0, 7],
     door: [0, 8],
@@ -2629,6 +2668,7 @@ async function start() {
   window.addEventListener("resize", resize);
   draw();
   $("#wait").remove();
+  if (requested === "standings") sit();
   if (requested === "book" && url.searchParams.has("page"))
     takeBook(Number(url.searchParams.get("page")));
   requestAnimationFrame(frame);

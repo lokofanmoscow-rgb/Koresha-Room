@@ -69,3 +69,28 @@ test("Madara has red plates and bare skin while both leg wraps stay white", () =
   assert.deepEqual(skin, new Set(["feet", "arms", "face"]));
   assert.deepEqual(wraps, new Set(["lower", "raised"]));
 });
+
+test("the shared computer faces into the room directly below the referee", () => {
+  function bounds(room, screen) {
+    const monitor = { min: Infinity, max: -Infinity, bottom: Infinity, top: -Infinity };
+    const poster = { ...monitor };
+    visit(room, (layer, tint, x, y, z) => {
+      if (layer !== screen && layer !== 21) return;
+      const item = layer === screen ? monitor : poster;
+      const horizontal = room === "room" ? y : x;
+      if (layer === 117) assert.ok(Math.abs(x - 2.661) < 0.001);
+      item.min = Math.min(horizontal, item.min);
+      item.max = Math.max(horizontal, item.max);
+      item.bottom = Math.min(z, item.bottom);
+      item.top = Math.max(z, item.top);
+    });
+    return { monitor, poster };
+  }
+  const { monitor, poster } = bounds("room", 117);
+  const original = bounds("sergey", 48).monitor;
+  assert.ok(Math.abs(monitor.min + monitor.max - poster.min - poster.max) < 0.001);
+  assert.ok(monitor.top + 0.4 < poster.bottom);
+  assert.ok(Math.abs(monitor.max - monitor.min - (original.max - original.min)) < 0.001);
+  assert.equal(monitor.bottom, original.bottom);
+  assert.equal(monitor.top, original.top);
+});

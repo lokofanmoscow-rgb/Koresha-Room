@@ -236,7 +236,7 @@ def mat(col, k):
             if k == 11:
                 m.node_tree.links.new(t.outputs[0], bs.inputs["Emission Color"])
                 bs.inputs["Emission Strength"].default_value = 0.85
-        if k in (4, 48, 71, 79):
+        if k in (4, 48, 71, 79, 117):
             bs.inputs["Emission Color"].default_value = c
             bs.inputs["Emission Strength"].default_value = 2
         materials[key] = m
@@ -880,9 +880,17 @@ else:
 
     build_winter(shared_part, grid, rod, cyl, ring, soft)
     knife.build(shared_part, grid)
+    if "--echo" not in sys.argv:
+        from sergey import build_computer
+
+        def desk_part(name):
+            shared_part("Таблицы • " + name)
+
+        build_computer(desk_part, box, quad, cyl, rod, ring, soft, screen=117)
+
 part = "Портрет судьи"
 # The left bay on the east wall, viewed from the room. Screen right is -Y.
-cy, cz = 0.69, 2.05
+cy, cz = 0.75, 2.42
 box(dark, 3.01, cy, cz, 0.078, 1.68, 1.16, 1, 0.05)
 for width, height, thickness, x, color, layer in [
     (1.68, 1.16, 0.056, 2.96, oak, 1),
@@ -954,7 +962,7 @@ def wall_caption(text, center_y, center_z, width):
 
 
 part = "АНАЛ ТАНАШЕВ"
-wall_caption(part, cy, 1.265, 1.54)
+wall_caption(part, cy, cz - 0.785, 1.54)
 
 
 def book_rows(yc):
@@ -1335,6 +1343,11 @@ for (label, c, k), items in sorted(groups.items(), key=lambda item: item[0][2]):
     offsets = np.cumsum([0] + [len(p) for p in pos[:-1]])
     idx = np.concatenate([q + o for q, o in zip(quads, offsets)]).astype("i")
     p, n, uv = map(np.concatenate, (pos, nor, tex))
+    if label.startswith("Таблицы •"):
+        # Turn Sergey's desk a quarter turn to face the east wall.
+        # Its centreline at x=-0.28 now coincides with the referee at y=0.75.
+        p = p[:, [1, 0, 2]] * (-1, 1, 1) + (0.10, 1.03, 0)
+        n = n[:, [1, 0, 2]] * (-1, 1, 1)
     if (valera or damir) and (
         label == "Кожаный диван" or label.startswith(("Мадара •", "Кака •"))
     ):
@@ -1440,6 +1453,8 @@ if sergey:
     light("Монитор", (-0.28, -2.52, 1.2), (0.15, 1, 0.82), 5, 0.47, (-0.28, -1.9, 0.8))
 else:
     light("Дневной свет", (-2.68, 0.54, 2.18), (1, 0.88, 0.72), 392, 2.3, (0, 1, 0.8))
+if not private:
+    light("Таблицы", (2.65, 0.75, 1.2), (0.18, 0.75, 1), 5, 0.47, (2.1, 0.75, 0.8))
 light("Мягкий свет", (0.25, -1, 3), (1, 0.77, 0.57), 172, 3, (0, 0, 0.4))
 light(
     "Торшер",

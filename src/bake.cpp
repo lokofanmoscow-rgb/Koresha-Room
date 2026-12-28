@@ -352,6 +352,11 @@ Vec lighting(Vertex v) {
       light = light + Vec{1, .85, .58} * (ao * (.44f + wash));
     }
   }
+  if (gallery) {
+    Vec screen = Vec{2.65, .75, 1.2} - p;
+    float glow = (.15f + max(0.f, screen.unit().dot(n))) / (1 + 8 * screen.dot(screen));
+    light = light + Vec{.055f, .18f, .26f} * glow * ao;
+  }
   if (hasComputer) {
     Vec screen = Vec{-.28f, -2.6f, 1.21f} - p;
     float glow = (.15f + max(0.f, screen.unit().dot(n))) / (1 + 8 * screen.dot(screen));

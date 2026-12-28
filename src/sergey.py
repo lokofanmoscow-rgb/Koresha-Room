@@ -307,7 +307,7 @@ def build_still_life(part, grid, rod, ring, cyl, soft, ty):
         )
 
 
-def build_computer(part, box, quad, cyl, rod, ring, soft):
+def build_computer(part, box, quad, cyl, rod, ring, soft, screen=48):
     # Facing the entry wall. In the viewer this room rotates by pi, so the
     # computer's positive local horizontal axis points toward negative X.
     wood, edge, brass = "8e502e", "472615", "d09b53"
@@ -333,7 +333,7 @@ def build_computer(part, box, quad, cyl, rod, ring, soft):
     soft(metal, -0.28, -2.60, 0.8, 0.39, 0.248, 0.021, 3, 0.21, m=32)
     box("323636", -0.28, -2.56, 0.958, 0.846, 0.012, 0.029, 3)
     box(led, -0.638, -2.553, 0.958, 0.028, 0.004, 0.0035, 4)
-    quad("0c322e", (-0.28, -2.561, 1.203), (-0.81, 0, 0), (0, 0, 0.455625), 48, 0.1)
+    quad("0c322e", (-0.28, -2.561, 1.203), (-0.81, 0, 0), (0, 0, 0.455625), screen, 0.1)
     for x in [0.239, -0.799]:
         box(ink, x, -2.604, 0.913, 0.134, 0.134, 0.246, 5)
         for z, r in [(0.877, 0.053), (0.986, 0.03)]:
