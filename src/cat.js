@@ -126,12 +126,12 @@ const fragmentShader = `
   }
 `;
 
-function contactShadow(paws, giant) {
+function contactShadow(paws, giant, rug) {
   const mat = new T.ShaderMaterial({
     defines: { GIANT: giant },
     transparent: true,
     depthWrite: false,
-    uniforms: { paws: { value: paws } },
+    uniforms: { paws: { value: paws }, rugCenter: { value: rug } },
     vertexShader: `
       varying vec2 local;
       varying vec3 world;
@@ -146,12 +146,13 @@ function contactShadow(paws, giant) {
       varying vec2 local;
       varying vec3 world;
       uniform vec3 paws[4];
+      uniform vec2 rugCenter;
       float blot(vec2 xy,vec2 size){vec2 q=xy/size;return exp(-dot(q,q));}
       void main(){
         #ifdef GIANT
         if(world.z>.01) discard;
         #else
-        bool rug=abs(world.x)<1.93 && abs(world.y-.075)<1.68;
+        bool rug=all(lessThan(abs(world.xy-rugCenter),vec2(1.93,1.68)));
         if(rug!=(world.z>.01)) discard;
         #endif
         float a=.44*blot(local,vec2(12.,22.))+.26*blot(local+vec2(0.,17.),vec2(17.,16.));
@@ -184,10 +185,10 @@ function contactShadow(paws, giant) {
   return shadow;
 }
 
-const rugHeight = (x, y) =>
+const rugHeight = (x, y, rug) =>
   0.016 *
   smoothstep(
-    min(1.93 - Math.abs(x), 1.68 - Math.abs(y - 0.075)),
+    min(1.93 - Math.abs(x - rug.x), 1.68 - Math.abs(y - rug.y)),
     -0.045,
     0.045,
   );
@@ -259,7 +260,8 @@ function makePet({ geometry, header, walk }, startNearBowl, giant) {
   const mesh = new T.Mesh(geometry, mat);
   mesh.name = "Мявс";
   mesh.scale.setScalar(giant ? 1 : 0.01);
-  mesh.add(contactShadow(paws, giant));
+  const rug = new T.Vector2(0, 0.075);
+  mesh.add(contactShadow(paws, giant, rug));
 
   let distance = startNearBowl ? stopAt - 1.72 : 0,
     clock = 0,
@@ -322,14 +324,19 @@ function makePet({ geometry, header, walk }, startNearBowl, giant) {
     ];
   }
 
-  function update(dt, camera, tracking) {
-    clock += dt;
-    const previousFood = food.value;
+  function fillBowl(dt) {
     if (refillTime >= 0) {
       refillTime += dt;
       food.value = smoothstep(refillTime, 0, 0.68);
       if (food.value === 1) refillTime = -1;
     }
+  }
+
+  function update(dt, camera, tracking) {
+    clock += dt;
+    const previousFood = food.value;
+    fillBowl(dt);
+    rug.set(0, 0.075);
     let pace = 0,
       crouch = 0,
       dip = 0,
@@ -370,7 +377,7 @@ function makePet({ geometry, header, walk }, startNearBowl, giant) {
     const pos = mesh.position;
     path.getPointAt(distance / length, pos);
     path.getTangentAt(distance / length, forward);
-    pos.z = rugHeight(pos.x, pos.y);
+    pos.z = rugHeight(pos.x, pos.y, rug);
     let angle = atan2(forward.x, -forward.y);
     if (turn) {
       const offset = atan2(bowl.x - stop.x, stop.y - bowl.y) - angle;
@@ -399,6 +406,37 @@ function makePet({ geometry, header, walk }, startNearBowl, giant) {
     return animate(dt, camera?.position, tracking, pace, crouch, dip);
   }
 
+  // The route, including an unfinished meal, is paused while this same mesh
+  // is under player control. Derive strides from motion after collisions.
+  let travel = 0, gait = 0;
+  function drive(dt, x, y, yaw, carpet) {
+    clock += dt;
+    fillBowl(dt);
+    if (carpet) rug.copy(carpet);
+    else rug.set(1e6, 1e6);
+    const pos = mesh.position;
+    const dx = x - pos.x, dy = y - pos.y;
+    const stride = hypot(dx, dy);
+    if (!dt || stride > 0.65) {
+      mesh.rotation.z = PI - yaw;
+      travel = gait = 0;
+    } else {
+      if (stride > 0.0001) {
+        const turn = atan2(dx, -dy) - mesh.rotation.z;
+        mesh.rotation.z += atan2(sin(turn), cos(turn)) * (1 - Math.exp(-19 * dt));
+      }
+      // Cap the gait in the fast numbered passage and the open white space.
+      travel += min(stride, dt * 0.73);
+      gait += (min(1, stride / (dt * 0.55)) - gait) * (1 - Math.exp(-18 * dt));
+    }
+    pos.set(x, y, rugHeight(x, y, rug));
+    forward.set(sin(mesh.rotation.z), -cos(mesh.rotation.z), 0);
+    target.copy(pos).addScaledVector(forward, 0.119);
+    ahead.copy(pos).addScaledVector(forward, 0.41);
+    ahead.z += 0.36;
+    animate(dt, ahead, false, gait, 0, 0, travel);
+  }
+
   function giantStep(dt, x, y, trip, { keys, repeat, fps }) {
     // All samples are relative to the final door. Only the eyes and head
     // follow the player, so approaching the cat actually closes the gap.
@@ -422,12 +460,12 @@ function makePet({ geometry, header, walk }, startNearBowl, giant) {
     return animate(dt, cameraPoint, false, 1, 0, 0);
   }
 
-  function animate(dt, cam, tracking, pace, crouch, dip) {
+  function animate(dt, cam, tracking, pace, crouch, dip, stride = distance) {
     const pos = mesh.position,
       angle = mesh.rotation.z;
     // Sample the armature only while it can be seen. Rest when the cat
     // slows down, with the head still tipped up towards the observer.
-    const phase = (((distance * 100) / header.stride) % 1) * header.samples;
+    const phase = (((stride * 100) / header.stride) % 1) * header.samples;
     const a = Math.floor(phase),
       b = (a + 1) % header.samples;
     const step = pose.length * 16,
@@ -526,6 +564,7 @@ function makePet({ geometry, header, walk }, startNearBowl, giant) {
       const h = rugHeight(
         pos.x + 0.01 * (cos(angle) * foot.x - sin(angle) * foot.y),
         pos.y + 0.01 * (sin(angle) * foot.x + cos(angle) * foot.y),
+        rug,
       );
       pose[i].elements[14] += 100 * (h - pos.z);
     });
@@ -546,5 +585,5 @@ function makePet({ geometry, header, walk }, startNearBowl, giant) {
   }
   if (giant) return { mesh, giantStep, pawDistance };
   update(0, null, false);
-  return { mesh, update, followPose, food, refill };
+  return { mesh, update, drive, followPose, food, refill };
 }

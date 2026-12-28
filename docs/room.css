@@ -1032,3 +1032,58 @@ progress {
   border-color: var(--gold);
   background: #17110ce6;
 }
+
+#powerPhone,
+#leavePhone {
+  position: absolute;
+  width: auto;
+  padding: 0 15px 0 11px;
+  gap: 7px;
+  border-color: var(--gold);
+  color: var(--gold);
+  background: #211b14e6;
+  font-size: 14px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+#powerPhone {
+  top: 0;
+  left: 0;
+  box-shadow: 0 0 22px #ffc06355;
+}
+#powerPhone svg,
+#leavePhone svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 2;
+}
+#leavePhone {
+  top: max(16px, calc(3.6vh + env(safe-area-inset-top)));
+  left: max(var(--pad), env(safe-area-inset-left));
+  z-index: 1;
+}
+#powerPhone:hover,
+#leavePhone:hover {
+  background: var(--gold);
+  color: #281e14;
+}
+.playing h1 {
+  display: none;
+}
+.playing header {
+  justify-content: flex-end;
+}
+.handset nav,
+.handset header,
+.handset #stick {
+  visibility: hidden;
+}
+.handset canvas {
+  cursor: default;
+}
+@media (max-width: 610px), (max-height: 500px) {
+  #powerPhone, #leavePhone {
+    height: 38px;
+    font-size: 13px;
+  }
+}

@@ -11,6 +11,8 @@ import { mazeSound, mazeShader, seam, eastWindow } from "./backrooms.js";
 import * as T from "three";
 import { aperture, exterior, streetShader, makeGlow } from "./red-window.js";
 import { makeDrink, home, liquidVertex, drinkFragment } from "./drink.js";
+import { createPhone, heldPose } from "./phone.js";
+import { chaseCamera, rugCenter } from "./chase.js";
 import { createCat, bowl } from "./cat.js";
 import { miniatureFragment } from "./miniature.js";
 import { winterFragment, fairyLights } from "./winter.js";
@@ -732,6 +734,107 @@ function decode(bytes, textures, index) {
   }
   return mesh;
 }
+const powerPhone = $("#powerPhone");
+const leavePhone = $("#leavePhone");
+const chase = chaseCamera();
+let phone, held, playing;
+const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// The desk has two independent actions. Keep the power button next to the
+// glass, away from the monitor's seat prompt and the movement stick.
+function positionPower() {
+  powerPhone.hidden = true;
+  if (active || playing || held || crossing || seated || anim || view === catView ||
+      !inReach(phone.center)) return;
+  const p = target.copy(phone.center).project(camera);
+  if (p.z <= 0 || p.z >= 1 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1) return;
+  powerPhone.hidden = false;
+  const w = powerPhone.offsetWidth, h = powerPhone.offsetHeight;
+  const px = (1 + p.x) * innerWidth / 2, py = (1 - p.y) * innerHeight / 2;
+  const left = clamp(px - w / 2, 8, innerWidth - w - 8);
+  let top = py - h - 38;
+  if (!portal.hidden) {
+    const r = portal.getBoundingClientRect();
+    if (left + w > r.left && left < r.right && top < r.bottom && top + h > r.top)
+      top = r.bottom + 5;
+  }
+  powerPhone.style.transform = "translate(" + left + "px," +
+    clamp(top, 68, navTop - h - 10) + "px)";
+}
+
+function pickUp() {
+  if (playing || held || active || crossing || seated) return;
+  if (!inReach(phone.center)) return go(100);
+  resetControls();
+  held = { from: position(), view, start: performance.now(), phase: "raise" };
+  manual();
+  document.body.classList.add("handset");
+  powerPhone.hidden = portal.hidden = true;
+  leavePhone.hidden = false;
+  leavePhone.lastElementChild.textContent = "Отложить";
+}
+
+function launch() {
+  if (held?.phase !== "ready") return;
+  held.phase = "zoom";
+  held.start = performance.now();
+  canvas.style.cursor = "";
+}
+
+function phoneFrame(t) {
+  const { phase, start, from } = held;
+  const zoom = phase === "zoom";
+  const progress = reduced() ? 1 : clamp((t - start) / (zoom ? 520 : 690), 0, 1);
+  const ease = progress * progress * (3 - 2 * progress);
+  phone.place(zoom ? 1 : ease, zoom ? ease : 0, camera.aspect);
+  if (phase === "ready") return;
+  if (!zoom) {
+    setPose(interpolate(from, heldPose, ease));
+    if (progress === 1) {
+      phone.power(true);
+      held.phase = "ready";
+      canvas.setAttribute("aria-label", "Запустить игру Мявс. Нажмите на значок или Enter.");
+    }
+  } else {
+    dirty = true;
+    if (progress < 1) return;
+    playing = held;
+    held = null;
+    phone.power(false);
+    phone.place(0, 0, camera.aspect);
+    document.body.classList.replace("handset", "playing");
+    leavePhone.lastElementChild.textContent = "Выйти из игры";
+    switchRoom(0);
+    go(0, true);
+    if (!reduced()) canvas.animate([{ opacity: 0.1 }, { opacity: 1 }], { duration: 250 });
+  }
+}
+
+function leaveGame() {
+  if (!held && !playing) return;
+  const origin = held || playing;
+  resetControls();
+  if (crossing) {
+    crossing.door.pivot.rotation.z = crossing.door.rest;
+    crossing = null;
+  }
+  if (resting) leaveBed();
+  if (drinking) finishDrink();
+  held = playing = anim = null;
+  canvas.style.cursor = "";
+  document.body.classList.remove("handset", "playing", "crossing");
+  leavePhone.hidden = true;
+  phone.power(false);
+  phone.place(0, 0, camera.aspect);
+  switchRoom(0);
+  view = origin.view;
+  setPose(view < 0 ? origin.from : pose(view));
+  cat.update(0, null, false);
+  catElapsed = 0;
+}
+powerPhone.onclick = pickUp;
+leavePhone.onclick = leaveGame;
+
 const position = () => [x, y, z, yaw, pitch, fov];
 function setPose(a) {
   [x, y, z, yaw, pitch, fov] = a;
@@ -991,12 +1094,31 @@ function pose(i) {
       0,
       clamp((360 / PI) * Math.atan(max(0.505, 0.592 / ratio)), 30, 144),
     ],
+    // 100: standing by the left side of the keyboard.
+    [1.56, 1.37, 1.49, PI / 2, -0.65, fit(0.62, 0.56)],
   ];
+  // Use the aisle beside the sofa for all screen sizes when travelling on paws.
+  if (playing && i === 9) return [-1.34, -4.15, 1.48, PI - 0.302, -0.189, 70];
+  if (playing && i === 15) return [-1.52, -10.36, 1.48, PI - 0.29, -0.18, 70];
+  if (playing && i === 57) return [home.x + 1.72, home.y - 0.65, 1.46, -1.35, -0.18, 70];
   return poses[i];
 }
 function go(i, instant = false) {
-  if (crossing || seated) return;
-  moveCamera(i, pose(i), instant);
+  if (crossing || seated || held) return;
+  const next = pose(i);
+  if (playing) {
+    if (instant) {
+      playing.inspect = null;
+      playing.snap = true;
+      // Start on the open aisle facing the door to Valera, clear of the table.
+      if (i === 0) next.splice(0, 5, -1.31, 0.6, 1.46, -3.08, -0.18);
+    } else {
+      // Inspect a small item with the existing close-up camera. Moving
+      // resumes at the paws, even if the close-up was above a tabletop.
+      playing.inspect ??= position();
+    }
+  }
+  moveCamera(i, next, instant);
 }
 function moveCamera(i, dest, instant = false) {
   view = i;
@@ -1014,7 +1136,7 @@ function moveCamera(i, dest, instant = false) {
   };
 }
 function showRooms(indices) {
-  cat.mesh.visible = indices.includes(0);
+  cat.mesh.visible = !!playing || indices.includes(0);
   rooms.forEach((mesh, i) => (mesh.visible = indices.includes(i)));
   passages.forEach(({ pivot, from, to }) => {
     pivot.visible = indices.includes(from) || indices.includes(to);
@@ -1123,7 +1245,7 @@ function leaveBed() {
 function positionPortal() {
   nearby = null;
   portal.hidden = true;
-  if (crossing || seated || drinking || anim) return;
+  if (crossing || seated || drinking || anim || held || lift.trip.ride) return;
   const canFeed = active === 0 && cat.food.value === 0 && inReach(bowl);
   if (view === catView && !canFeed) return;
   if (resting) {
@@ -1164,9 +1286,9 @@ function positionPortal() {
   if (active === 6 && nearBed()) candidate(bed, bed, "Лечь");
   if (active === 6 && view !== 73 && view !== 74 && inReach(drink.handle))
     candidate(drink, drink.handle, "Выпить");
-  if (active === 0 && inReach(footballCenter))
+  if (!playing && active === 0 && inReach(footballCenter))
     candidate(standings, footballCenter, "Сесть");
-  if (active === 4 && inReach(screenCenter))
+  if (!playing && active === 4 && inReach(screenCenter))
     candidate(monitor, screenCenter, "Сесть");
   if (
     !active &&
@@ -1188,6 +1310,7 @@ function positionPortal() {
   for (const door of passages) {
     if (active !== door.from && active !== door.to) continue;
     const point = handleFor(door);
+    if (playing && !playing.inspect) point.z = 0.67;
     if (inReach(point))
       candidate(
         door,
@@ -1263,7 +1386,7 @@ function updateCabinet(unit, t) {
   dirty = true;
 }
 function useDoor(door) {
-  if (crossing || seated || drinking || !door) return;
+  if (crossing || seated || drinking || held || !door) return;
   if (door === lift) {
     if (active === 5 && lift.trip.callable && inReach(lift.button)) {
       lift.trip.call();
@@ -1286,7 +1409,8 @@ function useDoor(door) {
   if (door === shelves) return toggleShelves();
   const entering = door.from === active;
   const approach = door.approach[entering ? 0 : 1];
-  if (!inReach(handleFor(door))) return go(approach);
+  if (playing?.inspect) manual();
+  if (!inReach(handleFor(door))) return go(approach, !!playing);
   resetControls();
   manual();
   crossing = {
@@ -1355,6 +1479,11 @@ function traverse(now) {
   }
 }
 function manual() {
+  if (playing?.inspect && !resting && !drinking) {
+    setPose(playing.inspect);
+    playing.inspect = null;
+    playing.snap = true;
+  }
   anim = null;
   view = -1;
   dirty = true;
@@ -1369,7 +1498,7 @@ function resetControls() {
 for (const button of roomButtons) {
   const [index, landing] = roomRoutes[button.dataset.room];
   button.onclick = () => {
-    if (!room || crossing || seated || modal.open || reader.open) return;
+    if (!room || held || crossing || seated || modal.open || reader.open) return;
     resetControls();
     if (resting) leaveBed();
     if (drinking) finishDrink();
@@ -1385,7 +1514,7 @@ function resize() {
     min(devicePixelRatio, 2, Math.sqrt(2450000 / (innerWidth * innerHeight))),
   );
   renderer.setSize(innerWidth, innerHeight, false);
-  if (view >= 0 && !(resting && anim)) go(view, true);
+  if (!playing && view >= 0 && !(resting && anim)) go(view, true);
   if (seated && seated.fromView >= 0) seated.from = pose(seated.fromView);
   if (seated && seated.signal !== null && seated.stand === null)
     setPose(pose(seated.seat));
@@ -1633,12 +1762,17 @@ function positionVinyl(disc) {
 }
 let glow;
 function draw() {
-  camera.position.set(x, y, z);
-  camera.lookAt(
-    x + sin(yaw) * cos(pitch),
-    y + cos(yaw) * cos(pitch),
-    z + sin(pitch),
-  );
+  if (playing && !playing.inspect && !drinking) {
+    chase(camera, position(), rooms[active], active === 5 ? lift.trip : null, crossing, playing.dt);
+  } else {
+    camera.position.set(x, y, z);
+    camera.lookAt(
+      x + sin(yaw) * cos(pitch),
+      y + cos(yaw) * cos(pitch),
+      z + sin(pitch),
+    );
+    camera.fov = fov;
+  }
   if (active === 5 && lift.trip.outside) {
     // Retain a line of sight to the doorway even after a very long walk.
     camera.far = Math.max(
@@ -1646,7 +1780,6 @@ function draw() {
       Math.hypot(x - lift.trip.x, y - lift.trip.y - lift.trip.end) + 55,
     );
   }
-  camera.fov = fov;
   camera.updateProjectionMatrix();
   renderer.render(scene, camera);
   if (rooms[5].visible) {
@@ -1673,12 +1806,13 @@ function draw() {
   }
   dirty = false;
   positionPortal();
+  positionPower();
   if ((active === 3 || active === 4) && !crossing && !seated && portal.hidden) {
     read.hidden = pin.hidden = true;
     positionVinyl(active === 4 ? noizeDisc : anthemDisc);
     return;
   }
-  if (active || crossing || seated || view === catView || !portal.hidden) {
+  if (active || crossing || held || seated || view === catView || !portal.hidden) {
     read.hidden = pin.hidden = $("#vinyl").hidden = true;
     near = false;
     return;
@@ -1734,7 +1868,7 @@ function drinkFrame(now) {
   drink.update(t);
 }
 function sit() {
-  if ((active !== 4 && active !== 0) || seated || crossing) return;
+  if (playing || held || (active !== 4 && active !== 0) || seated || crossing) return;
   const football = active === 0;
   const center = football ? footballCenter : screenCenter;
   if (!inReach(center)) return go(football ? 98 : 42);
@@ -1859,7 +1993,7 @@ function frame(t) {
   const dt = min(elapsed, 0.05);
   lastTime = t;
   if (!modal.open && !reader.open) {
-    if (active === 0 && !crossing) {
+    if (active === 0 && !playing && !crossing) {
       // Cap idle redraws to 30 fps, and leave the room GPU-idle off camera.
       catElapsed += elapsed;
       if (catElapsed >= 1 / 30 - 0.001 || anim || dirty) {
@@ -1874,7 +2008,8 @@ function frame(t) {
     }
     if (cabinet.tween) updateCabinet(cabinet, t);
     if (shelves.tween) updateCabinet(shelves, t);
-    if (drinking) drinkFrame(t);
+    if (held) phoneFrame(t);
+    else if (drinking) drinkFrame(t);
     else if (seated) computerFrame(t);
     else if (crossing) traverse(t);
     else if (anim) {
@@ -1904,7 +2039,7 @@ function frame(t) {
         if (resting?.rising) leaveBed();
       }
     }
-    if (!crossing && !seated && !drinking && !resting && !lift.trip.ride)
+    if (!held && !crossing && !seated && !drinking && !resting && !lift.trip.ride)
       walk(dt);
     if (active === 5) {
       liftFrame(elapsed);
@@ -1914,6 +2049,17 @@ function frame(t) {
         (dirty || runner.mesh.visible)
       ) {
         if (runner.update(t / 1000, position(), camera.aspect)) dirty = true;
+      }
+    }
+    if (playing) {
+      catElapsed += elapsed;
+      if (dirty || catElapsed >= 1 / 30 - 0.001) {
+        const [px, py, , heading] = playing.inspect ?? drinking?.from ?? position();
+        playing.dt = playing.snap ? 0 : catElapsed;
+        cat.drive(playing.dt, px, py, heading, rooms[active].userData.rug);
+        playing.snap = false;
+        catElapsed = 0;
+        dirty = true;
       }
     }
     if (dirty) draw();
@@ -2100,7 +2246,12 @@ function pick(a, b) {
     true,
   )[0];
   if (!hit) return;
-  if (hit.object === cat.mesh) return go(view === catView ? 0 : catView);
+  if (hit.object === cat.mesh) {
+    if (!playing) go(view === catView ? 0 : catView);
+    return;
+  }
+  if (hit.object.parent === phone.group ||
+      (!active && hit.point.distanceTo(phone.center) < 0.115)) return pickUp();
   const k = hit.object.material[hit.face.materialIndex].defines.K;
   if (k === 11) return; // Window scenery stays behind the glass in every room.
   if (k === 64) return show("kirill");
@@ -2292,6 +2443,7 @@ let drag = null,
 canvas.onpointerdown = (e) => {
   if (
     (resting && anim) ||
+    held ||
     seated ||
     drinking ||
     drag ||
@@ -2305,12 +2457,16 @@ canvas.onpointerdown = (e) => {
     id: e.pointerId,
     x: e.clientX,
     y: e.clientY,
-    yaw,
-    pitch,
+    yaw: playing?.inspect?.[3] ?? yaw,
+    pitch: playing?.inspect?.[4] ?? pitch,
     moved: false,
   };
 };
 canvas.onpointermove = (e) => {
+  if (held) {
+    canvas.style.cursor = pointsAtGame(e) ? "pointer" : "default";
+    return;
+  }
   if (standings.panel.isConnected && e.pointerType === "mouse") {
     canvas.style.cursor = standings.hover(monitorUV(e)) ? "pointer" : "default";
     return;
@@ -2324,7 +2480,9 @@ canvas.onpointermove = (e) => {
     const direction = follow === "camera" ? 1 : -1;
     const speed = (direction * 2.7) / max(540, innerHeight);
     yaw = drag.yaw + dx * speed;
-    pitch = clamp(drag.pitch - dy * speed, -1.41, 1.36);
+    pitch = playing && !resting
+      ? clamp(drag.pitch - dy * speed, -0.97, 0.3)
+      : clamp(drag.pitch - dy * speed, -1.41, 1.36);
   }
 };
 canvas.onpointerup = (e) => {
@@ -2332,7 +2490,17 @@ canvas.onpointerup = (e) => {
   tapped = !drag.moved;
   drag = null;
 };
+function pointsAtGame(e) {
+  if (held?.phase !== "ready") return false;
+  aimRay(e.clientX, e.clientY);
+  const uv = ray.intersectObject(phone.screen, false)[0]?.uv;
+  return !!uv && Math.abs(uv.x - 0.5) <= 0.29 && Math.abs(uv.y - 0.5) <= 0.25;
+}
 canvas.onclick = (e) => {
+  if (held) {
+    if (pointsAtGame(e)) launch();
+    return;
+  }
   if (standings.panel.isConnected) return standings.click(monitorUV(e));
   if (tapped) pick(e.clientX, e.clientY);
   tapped = false;
@@ -2340,7 +2508,9 @@ canvas.onclick = (e) => {
 canvas.onpointercancel = () => (drag = null);
 canvas.onwheel = (e) => {
   if (
+    playing ||
     (resting && anim) ||
+    held ||
     seated ||
     drinking ||
     crossing ||
@@ -2351,7 +2521,7 @@ canvas.onwheel = (e) => {
   fov = clamp(fov + e.deltaY * 0.03, 31, 96);
 };
 function joystick(e) {
-  if (resting || seated || drinking || !stick.hasPointerCapture(e.pointerId))
+  if (held || resting || seated || drinking || !stick.hasPointerCapture(e.pointerId))
     return;
   const r = stick.getBoundingClientRect(),
     R = r.width / 2;
@@ -2364,7 +2534,7 @@ function joystick(e) {
     "translate(" + touchX * R * 0.55 + "px," + touchY * R * 0.55 + "px)";
 }
 stick.onpointerdown = (e) => {
-  if (resting || seated || drinking) return;
+  if (held || resting || seated || drinking) return;
   stick.setPointerCapture(e.pointerId);
   joystick(e);
 };
@@ -2374,6 +2544,18 @@ stick.onlostpointercapture = () => {
   stick.lastElementChild.style.transform = "";
 };
 window.addEventListener("keydown", (e) => {
+  if (held) {
+    if (!e.repeat && e.code === "Escape") leaveGame();
+    else if (!e.repeat && (e.code === "KeyE" || e.code === "Enter")) {
+      e.preventDefault();
+      launch();
+    }
+    return;
+  }
+  if (playing && e.code === "Escape" && !e.repeat && !modal.open && !reader.open) {
+    if (playing.inspect && !resting && !drinking) return manual();
+    return leaveGame();
+  }
   if (resting) {
     if (!modal.open && !e.repeat && (e.code === "Escape" || e.code === "KeyE"))
       toggleBed();
@@ -2407,11 +2589,14 @@ window.addEventListener("keydown", (e) => {
   if (e.code === "Escape" && view === 77) return go(1);
   if (e.code === "Escape" && view === 80) return go(79);
   if (e.code === "KeyE" && !e.repeat) {
+    if (!powerPhone.hidden && (portal.hidden ||
+        target.copy(phone.center).project(camera).lengthSq() <
+        target.copy(footballCenter).project(camera).lengthSq())) return pickUp();
     if (!portal.hidden) return useDoor(nearby);
     if (!$("#vinyl").hidden) return vinyl.toggle();
     if (active) return;
     if (!read.hidden) return takeBook();
-    receipt();
+    if (!playing || near) receipt();
   }
   keys.add(e.code);
 });
@@ -2595,6 +2780,11 @@ async function start() {
     rooms.push(decode(gunzipSync(bytes), local, index));
   });
   room = rooms[0];
+  rooms.forEach((mesh, i) => {
+    if (i !== 5) mesh.userData.rug = rugCenter(mesh);
+  });
+  phone = createPhone(renderer, cat.mesh);
+  room.add(phone.group);
   runner = createRunner(gunzipSync(runnerData), rooms[5]);
   lift = createLift(
     JSON.parse(new TextDecoder().decode(gunzipSync(liftData))),
@@ -2628,6 +2818,7 @@ async function start() {
     "kirill-posters": [6, 68],
     "kirill-zenit": [6, 69],
     referee: [0, 5],
+    phone: [0, 100],
     "football-pc": [0, 98],
     standings: [0, 98],
     book: [0, 6],
