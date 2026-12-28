@@ -985,10 +985,10 @@ function pose(i) {
     [1.3, 0.75, 1.47, PI / 2, -0.26, fit(0.62, 0.85)],
     [
       1.88,
-      0.87,
-      thin ? 1.31 : 1.35,
-      PI / 2 + 0.116,
-      thin ? -0.165 : -0.303,
+      footballCenter.y,
+      footballCenter.z,
+      PI / 2,
+      0,
       clamp((360 / PI) * Math.atan(max(0.505, 0.592 / ratio)), 30, 144),
     ],
   ];
