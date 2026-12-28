@@ -1007,126 +1007,25 @@ progress {
   bottom: var(--bottom);
 }
 
-#standings {
-  position: fixed;
-  inset: 50% auto auto 50%;
-  transform: translate(-50%, -50%);
-  container-type: inline-size;
-  box-shadow: 0 0 0 100vmax #060810b5;
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  gap: 4%;
-}
-#standings .league {
-  display: grid;
-  grid-template-columns: 10cqw 1fr 10cqw;
-  align-items: center;
-  width: 63%;
-  height: 13cqw;
-  padding: 0 2cqw;
-  border-radius: 2cqw;
-  border: max(1px, 0.18cqw) solid var(--edge);
-  background: linear-gradient(110deg, var(--base) 15%, var(--light) 135%);
-  box-shadow: inset 0 0 1.6cqw #a3d4ff26, 0 0.6cqw 1.4cqw #0006;
-  color: white;
-  font: 650 4.1cqw system-ui, sans-serif;
-  text-shadow: 0 1px 5px #0007;
-  transition: filter 0.16s, transform 0.16s;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-#standings .ucl {
-  --edge: #57caff;
-  --base: #001561;
-  --light: #175ada;
-  --crop: 50% 2.1% / 585%;
-}
-#standings .epl {
-  --edge: #ca88ff;
-  --base: #090329;
-  --light: #6114bf;
-  --crop: 50% 2.4% / 365%;
-}
-#standings .rpl {
-  --edge: #ffba68;
-  --base: #020916;
-  --light: #841527;
-  --crop: 50% 2% / 495%;
-}
-#standings .league::before {
-  content: "";
-  width: 10cqw;
-  height: 10cqw;
-  border-radius: 50%;
-  background: var(--badge) var(--crop) no-repeat;
-}
-#standings .league::after {
-  content: "";
-  justify-self: center;
-  width: 1.8cqw;
-  height: 1.8cqw;
-  border: solid var(--edge);
-  border-width: 0.5cqw 0.5cqw 0 0;
-  transform: rotate(45deg);
-}
-#standings .league:is(:hover, :focus-visible) {
-  filter: brightness(1.25);
-  transform: scale(1.035);
-}
 #portal.by-desk i {
   visibility: hidden;
 }
-/* All interactive areas follow the projected edges of the monitor. */
-#standings .table-back,
-#standings .table-zoom {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  justify-content: flex-start;
-  padding: 0;
-  border: none;
-  border-radius: 0;
-  background: none;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  outline: none;
-}
-#standings .table-zoom {
-  left: auto;
-  width: 10%;
-  justify-content: center;
-}
-#standings .table-back::before,
-#standings .table-zoom::before {
-  content: "";
-  width: 7.5cqw;
-  height: 7.5cqw;
-  border: 1px solid #b7d5ff78;
-  border-radius: 50%;
-  background: #193668 center / 65% no-repeat;
-}
-#standings .table-back::before {
-  margin-left: 1.25cqw;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 5l-7 7 7 7M4 12h16'/%3E%3C/svg%3E");
-}
-#standings .table-zoom::before {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='10' cy='10' r='7'/%3E%3Cpath d='M15 15l6 6M7 10h6M10 7v6'/%3E%3C/svg%3E");
-}
-#standings .table-zoom[aria-pressed="true"]::before {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='10' cy='10' r='7'/%3E%3Cpath d='M15 15l6 6M7 10h6'/%3E%3C/svg%3E");
-}
-#standings :is(.table-back, .table-zoom):is(:hover, :focus-visible)::before {
-  border-color: white;
-  background-color: #2355a5;
-}
-#standings :is(.table-back, .table-zoom):focus-visible::before {
-  outline: 2px solid var(--gold);
+/* Keyboard and screen reader access to the controls painted on the 3D display. */
+#standings .screen-controls {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  pointer-events: none;
 }
 #leaveStandings {
-  position: absolute;
-  top: min(calc(100% + 4vh), calc(50% + 50dvh - 48px - env(safe-area-inset-bottom)));
+  position: fixed;
+  bottom: max(12px, var(--bottom));
+  left: 50%;
+  transform: translateX(-50%);
   width: auto;
   padding: 0 22px;
   color: var(--gold);

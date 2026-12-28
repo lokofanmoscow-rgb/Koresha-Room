@@ -6,7 +6,7 @@
 
 В общей комнате на одной стене висят [пять портретов](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=portraits&v=33). Кирилл крайний справа. Над [портретом Кирилла](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=kirill-portrait&v=33) в общей комнате расположен малый герб Санкт-Петербурга. [За окном](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=window&v=30) виден собор на фоне зимнего города.
 
-Под [постером с судьёй](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=referee&v=52) в общей комнате стоит второй компьютер. Нажмите на него, чтобы подойти, затем на надпись **fantasy**, «Сесть» или E. В [меню таблиц](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=standings&v=52) выберите ЛЧ, АПЛ или РПЛ. Таблица открывается на мониторе. Лупа справа меняет масштаб, нажатие на таблицу или Esc возвращает в меню. Кнопка «Встать» или Esc в меню вернут вас в комнату.
+Под [постером с судьёй](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=referee&v=53) в общей комнате стоит второй компьютер. Нажмите на него, чтобы подойти, затем на надпись **fantasy**, «Сесть» или E. В [меню таблиц](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=standings&v=53) выберите ЛЧ, АПЛ или РПЛ. Нажимайте на кнопки прямо на экране монитора. Нажатие на таблицу или Esc возвращает в меню. Кнопка «Встать» или Esc в меню вернут вас в комнату.
 
 У двери в общей комнате стоит [ёлка](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=tree&v=34). Нажмите на неё, чтобы рассмотреть [шары ONLY 2027](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=ornaments&v=34).
 

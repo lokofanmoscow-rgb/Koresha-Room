@@ -181,7 +181,18 @@ const fragmentShader = `
     // Creases where the painter's tape bends around the dado rail.
     col*=.78+.22*abs(n.y)+.04*sin(23.*P.z+9.*P.x);
   #endif
-  #if K==48 || K==117
+  #if K==117
+    // Recessed LCD with an oblique reflection from the window opposite the desk.
+    vec3 lcd=texture2D(pic,U).rgb;
+    vec2 inset=min(U,1.-U)*vec2(1.778,1.);
+    float edge=smoothstep(.0,.018,min(inset.x,inset.y));
+    vec3 reflected=reflect(-v,n);
+    float sheen=smoothstep(.23,.82,reflected.y+.48*reflected.z);
+    lcd*=.84+.145*edge;
+    lcd+=vec3(.008,.010,.012)+vec3(.062,.074,.082)*sheen+speck*.009;
+    gl_FragColor=vec4(lcd,1.);return;
+  #endif
+  #if K==48
     gl_FragColor=vec4(texture2D(pic,U).rgb,1.);return;
   #endif
   #if K==11
@@ -443,7 +454,8 @@ const standings = createStandings(
 );
 const screenCenter = new T.Vector3(0.28, -21.039, 1.203);
 const footballCenter = new T.Vector3(2.661, 0.75, 1.203);
-let seated = null;
+let seated = null,
+  footballScreen;
 // Each connecting door is rendered once, from either side. Its pivot uses
 // the local coordinates from the Blender scene that owns the door mesh.
 const doors = [
@@ -670,6 +682,9 @@ function decode(bytes, textures, index) {
     scene.add(pivot);
   }
   if (index === 0) {
+    // Pick exactly the triangles displaying the football monitor's texture.
+    footballScreen = new T.Mesh(extract([117]), materials);
+    mesh.add(footballScreen);
     attachLeaf(shelves.leaves[0], [93, 94]);
     attachLeaf(shelves.leaves[1], [95, 96]);
     const transforms = read(Float32Array, (bytes.byteLength - cursor) / 4);
@@ -969,12 +984,12 @@ function pose(i) {
     // 98–99: the shared computer and the seated view.
     [1.3, 0.75, 1.47, PI / 2, -0.26, fit(0.62, 0.85)],
     [
-      1.91,
-      0.75,
-      1.203,
-      PI / 2,
-      0,
-      clamp((360 / PI) * Math.atan(max(0.4, 0.572 / ratio)), 30, 144),
+      1.88,
+      0.87,
+      thin ? 1.31 : 1.35,
+      PI / 2 + 0.116,
+      thin ? -0.165 : -0.303,
+      clamp((360 / PI) * Math.atan(max(0.505, 0.592 / ratio)), 30, 144),
     ],
   ];
   return poses[i];
@@ -1642,20 +1657,19 @@ function draw() {
       glow(renderer, distance, 1 - T.MathUtils.smoothstep(sin(yaw), 0, 0.45));
     }
   }
-  if (seated && seated.signal !== null && seated.stand === null) {
-    // Project the upper left corner of the 16:9 panel on either wall.
-    const { panel } = seated.computer;
-    const corner = target.copy(seated.center);
-    if (seated.computer === standings) corner.y += 0.405;
-    else corner.x -= 0.405;
+  if (
+    seated?.computer === monitor &&
+    seated.signal !== null &&
+    seated.stand === null
+  ) {
+    // Sergey's timed video uses a square-on canvas over its stationary screen.
+    const corner = target.copy(screenCenter);
+    corner.x -= 0.405;
     corner.z += 0.455625 / 2;
     corner.project(camera);
-    panel.style.width = -corner.x * innerWidth + "px";
-    panel.style.height = corner.y * innerHeight + "px";
-    if (!panel.isConnected) {
-      document.body.append(panel);
-      panel.querySelector("button")?.focus({ preventScroll: true });
-    }
+    monitor.panel.style.width = -corner.x * innerWidth + "px";
+    monitor.panel.style.height = corner.y * innerHeight + "px";
+    if (!monitor.panel.isConnected) document.body.append(monitor.panel);
   }
   dirty = false;
   positionPortal();
@@ -1732,7 +1746,6 @@ function sit() {
   portal.hidden = true;
   seated = {
     computer: football ? standings : monitor,
-    center,
     seat: football ? 99 : 43,
     fromView,
     from: position(),
@@ -1746,6 +1759,7 @@ function sit() {
 function stand(t) {
   seated.computer.panel.remove();
   seated.computer.draw();
+  canvas.style.cursor = "";
   seated.stand = t;
   seated.exitFrom = position();
   canvas.setAttribute(
@@ -1776,7 +1790,11 @@ function computerFrame(t) {
   if (s.signal === null) {
     setPose(pose(s.seat));
     s.signal = t;
-    if (s.computer === standings) standings.draw(false);
+    if (s.computer === standings) {
+      standings.draw(false);
+      document.body.append(standings.panel);
+      canvas.style.cursor = "default";
+    }
   }
   if (s.computer === standings) return;
   const elapsed = t - s.signal;
@@ -2055,11 +2073,18 @@ const miniatures = new T.Box3(
   new T.Vector3(-0.51, -5.97 - 0.26, 0.8),
   new T.Vector3(0.51, -5.97 + 0.11, 1.1),
 );
-function pointsAtMiniatures(a, b) {
+function aimRay(a, b) {
   ray.setFromCamera(
     { x: (2 * a) / innerWidth - 1, y: 1 - (2 * b) / innerHeight },
     camera,
   );
+}
+function monitorUV(event) {
+  aimRay(event.clientX, event.clientY);
+  return ray.intersectObject(footballScreen, false)[0]?.uv;
+}
+function pointsAtMiniatures(a, b) {
+  aimRay(a, b);
   // Don't select the turtle shelf through small gaps between the miniatures.
   return active === 1 && ray.ray.intersectsBox(miniatures);
 }
@@ -2286,6 +2311,10 @@ canvas.onpointerdown = (e) => {
   };
 };
 canvas.onpointermove = (e) => {
+  if (standings.panel.isConnected && e.pointerType === "mouse") {
+    canvas.style.cursor = standings.hover(monitorUV(e)) ? "pointer" : "default";
+    return;
+  }
   if (drag?.id !== e.pointerId) return;
   const dx = e.clientX - drag.x,
     dy = e.clientY - drag.y;
@@ -2304,6 +2333,7 @@ canvas.onpointerup = (e) => {
   drag = null;
 };
 canvas.onclick = (e) => {
+  if (standings.panel.isConnected) return standings.click(monitorUV(e));
   if (tapped) pick(e.clientX, e.clientY);
   tapped = false;
 };
