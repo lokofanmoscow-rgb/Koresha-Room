@@ -434,7 +434,13 @@ const roomRoutes = {
 };
 const portal = $("#portal");
 const monitor = createMonitor();
-const standings = createStandings(art, show, () => stand(performance.now()));
+const standings = createStandings(
+  art,
+  () => {
+    dirty = true;
+  },
+  () => stand(performance.now()),
+);
 const screenCenter = new T.Vector3(0.28, -21.039, 1.203);
 const footballCenter = new T.Vector3(2.661, 0.75, 1.203);
 let seated = null;
@@ -1194,7 +1200,14 @@ function positionPortal() {
     8,
     innerWidth - portal.offsetWidth - 8,
   );
-  const top = clamp(sy - 68, 66, navTop - portal.offsetHeight - 12);
+  // Keep the entire fantasy wordmark clear while the chair is empty.
+  const atDesk = nearby === standings;
+  portal.classList.toggle("by-desk", atDesk);
+  const top = clamp(
+    atDesk ? sy + 0.12 * innerHeight : sy - 68,
+    66,
+    navTop - portal.offsetHeight - 12,
+  );
   portal.style.transform = `translate(${left}px,${top}px)`;
   portal.style.setProperty("--hx", sx - left + "px");
   portal.style.setProperty("--hy", sy - top + "px");
@@ -1934,7 +1947,7 @@ function portraitView() {
   return kirillPreview;
 }
 
-function show(type, id, description) {
+function show(type, id) {
   keys.clear();
   if (active === 5 && runner.mesh.visible) {
     runner.reset();
@@ -1951,7 +1964,7 @@ function show(type, id, description) {
   } else if (type !== "help") {
     const img = new Image();
     img.src = type === "kirill" ? portraitView() : art(type + ".jpg");
-    img.alt = description ?? {
+    img.alt = {
       receipt: "Чек из паба Моллис",
       travel: "Карта путешествий Сергея",
       kirill: "Портрет Кирилла",
@@ -2341,8 +2354,10 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   if (seated) {
-    if (e.code === "Escape" && !e.repeat && !modal.open && seated.stand === null)
+    if (e.code === "Escape" && !e.repeat && !modal.open && seated.stand === null) {
+      if (seated.computer === standings && standings.backToMenu()) return;
       stand(performance.now());
+    }
     return;
   }
   if (

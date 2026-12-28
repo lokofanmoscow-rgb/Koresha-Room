@@ -1018,7 +1018,7 @@ progress {
   justify-items: center;
   gap: 4%;
 }
-#standings button:not(#leaveStandings) {
+#standings .league {
   display: grid;
   grid-template-columns: 10cqw 1fr 10cqw;
   align-items: center;
@@ -1054,14 +1054,14 @@ progress {
   --light: #841527;
   --crop: 50% 2% / 495%;
 }
-#standings button:not(#leaveStandings)::before {
+#standings .league::before {
   content: "";
   width: 10cqw;
   height: 10cqw;
   border-radius: 50%;
   background: var(--badge) var(--crop) no-repeat;
 }
-#standings button:not(#leaveStandings)::after {
+#standings .league::after {
   content: "";
   justify-self: center;
   width: 1.8cqw;
@@ -1070,9 +1070,59 @@ progress {
   border-width: 0.5cqw 0.5cqw 0 0;
   transform: rotate(45deg);
 }
-#standings button:not(#leaveStandings):is(:hover, :focus-visible) {
+#standings .league:is(:hover, :focus-visible) {
   filter: brightness(1.25);
   transform: scale(1.035);
+}
+#portal.by-desk i {
+  visibility: hidden;
+}
+/* All interactive areas follow the projected edges of the monitor. */
+#standings .table-back,
+#standings .table-zoom {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  justify-content: flex-start;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  outline: none;
+}
+#standings .table-zoom {
+  left: auto;
+  width: 10%;
+  justify-content: center;
+}
+#standings .table-back::before,
+#standings .table-zoom::before {
+  content: "";
+  width: 7.5cqw;
+  height: 7.5cqw;
+  border: 1px solid #b7d5ff78;
+  border-radius: 50%;
+  background: #193668 center / 65% no-repeat;
+}
+#standings .table-back::before {
+  margin-left: 1.25cqw;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 5l-7 7 7 7M4 12h16'/%3E%3C/svg%3E");
+}
+#standings .table-zoom::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='10' cy='10' r='7'/%3E%3Cpath d='M15 15l6 6M7 10h6M10 7v6'/%3E%3C/svg%3E");
+}
+#standings .table-zoom[aria-pressed="true"]::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='10' cy='10' r='7'/%3E%3Cpath d='M15 15l6 6M7 10h6'/%3E%3C/svg%3E");
+}
+#standings :is(.table-back, .table-zoom):is(:hover, :focus-visible)::before {
+  border-color: white;
+  background-color: #2355a5;
+}
+#standings :is(.table-back, .table-zoom):focus-visible::before {
+  outline: 2px solid var(--gold);
 }
 #leaveStandings {
   position: absolute;
