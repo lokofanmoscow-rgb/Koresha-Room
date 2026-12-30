@@ -48,7 +48,7 @@ let renderer,
 let x, y, z, yaw, pitch, fov;
 const galleries = [
   [],
-  ["city", "zenit", "naruto"],
+  ["city", "zenit"],
   ["rubin", "spartak", "rice"],
   ["zenit", "titan", "naruto-event"],
   ["loko", "noize", "travel"],
@@ -239,7 +239,7 @@ const fragmentShader = `
    highlight=vec3(.46,.395,.27)*(windowGlow+.29*fres+.32*pow(max(0.,dot(r,normalize(vec3(.4,.1,.8)))),24.));
   #endif
   #if K==24
-   vec3 key=normalize(vec3(.35,.68,.66));
+   vec3 key=normalize(vec3(.68,-.35,.66));
    float spec=pow(max(0.,dot(r,key)),26.)+.55*pow(max(0.,dot(r,normalize(vec3(.85,.12,.43)))),16.);
    highlight=(.33*spec+.10*fres)*light;
    grain=.012;
@@ -379,7 +379,7 @@ const fragmentShader = `
   #if K>=100 && K<=104
     // Neutral shading keeps the wraps white and the lacquer red.
     float occlusion=clamp(dot(L,vec3(.39,.43,.18)),0.,1.15);
-    float diffuse=dot(n,normalize(vec3(-.52,-.72,.59)));
+    float diffuse=dot(n,normalize(vec3(-.52,P.y < -5.9 ? .72 : -.72,.59)));
     float band=smoothstep(.04,.115,diffuse);
     float edge=pow(1.-clamp(abs(dot(n,v)),0.,1.),3.);
     grain=.011;
@@ -539,6 +539,7 @@ let active = 0,
   nearby = null,
   focusBay = 0,
   focusLevel = 0;
+const turtleShelfY = -5.9 + 0.9;
 function decode(bytes, textures, index) {
   const maze = index === 5;
   let cursor = 0;
@@ -875,20 +876,20 @@ function pose(i) {
     [0.52, 0.41, 1.65, PI, -0.07, thin ? clamp(46 / ratio, 76, 110) : 50],
     [-1.54, -1.57, 1.49, PI, -0.18, thin ? 88 : 67],
     thin
-      ? [0.288, -4.41, 1.55, PI + 0.18, -0.223, fit(0.79, 0.57)]
+      ? [0.19, -4.64, 1.49, PI - 0.064, -0.204, fit(0.79, 0.54)]
       : [-1.34, -4.15, 1.48, PI - 0.302, -0.189, fit(0.544, 0.852)],
     [
-      -0.55 - focusBay,
-      -7.46,
+      -1.66,
+      turtleShelfY + focusBay,
       focusLevel + 0.152,
-      PI,
+      -PI / 2,
       -0.184,
       clamp((360 / PI) * Math.atan(max(0.57, 0.735 / ratio)), 59, 127),
     ],
     [-1.54, -4.33, 1.49, 0, -0.18, thin ? 88 : 67],
     [-1.51, -1.47, 1.48, 0.52, -0.08, thin ? 89 : 68],
     // Gallery wall, available by direct link.
-    [1.32, -5.9, 1.78, -PI / 2, -0.062, fit(0.432, 0.593)],
+    [1.35, -5.9, 1.58, -PI / 2, -0.1, fit(0.481, 0.547)],
     // 14–17: threshold and arrival in each direction between Valera and Damir.
     [-2.18, -7.53, 1.43, PI, -0.188, thin ? 86 : 67],
     thin
@@ -1098,6 +1099,12 @@ function pose(i) {
     ],
     // 100: standing by the left side of the keyboard.
     [1.56, 1.37, 1.49, PI / 2, -0.65, fit(0.62, 0.56)],
+    // Opposite sofa, close-up of the forehead protector, then the whole sofa.
+    [0.87, -6.36, 1.025, PI - 0.074, -0.218, max(fit(0.78, 0.537), 75)],
+    [0.93, -7.17, 1.35, PI - 0.073, -0.06, fit(0.466, 0.36)],
+    [0.99, -4.88, 1.58, PI, -0.142, fit(0.635, 0.62)],
+    // Both bays and the figures above the top shelf.
+    [0.5, turtleShelfY, 1.39, -PI / 2, -0.054, fit(0.667, 0.446)],
   ];
   // Use the aisle beside the sofa for all screen sizes when travelling on paws.
   if (playing && i === 0) return [-1.31, 0.6, 1.46, -3.08, -0.18, 70];
@@ -1593,6 +1600,7 @@ function walk(dt) {
     x = clamp(x + dx, -2.61, 2.5);
     const origin = -active * 5.9;
     let back = x > 1.82 ? -1.86 : x < -1.68 || x > 0.61 ? -2.47 : -1.89;
+    if (active === 1) back = -2.47;
     if (active === 2) {
       back = x > 1.82 ? -1.86 : x < -0.09 && x > -1.46 ? -1.56 : -2.47;
       // Leave space for the swinging door on the right of the cabinet.
@@ -1612,11 +1620,25 @@ function walk(dt) {
       origin + back,
       origin + (x > 1.82 ? 1.74 : player ? 1.97 : 2.35),
     );
-    // Slide around the sofa arm beside the return door. Keep the aisle
-    // between the table and the centre cushion open from both sides.
-    if (active === 1 && x > -0.75 && y > origin + 1.68) {
-      if (oldX <= -0.75) x = -0.75;
-      else y = origin + 1.68;
+    if (active === 1) {
+      // Keep the aisle at each end of the display case accessible.
+      if (x < -2.06 && Math.abs(y - turtleShelfY) < 1.1) {
+        if (oldX >= -2.06) x = -2.06;
+        else y = turtleShelfY + Math.sign(y - turtleShelfY) * 1.1;
+      }
+      // Slide around each sofa and the one foot resting on the floor.
+      for (const [cx, side] of [[0.67, 1], [0.99, -1]]) {
+        for (const [center, half, front] of [
+          [cx, 1.46, 1.66],
+          [cx - side * 0.23, 0.28, 1.36],
+        ]) {
+          if (Math.abs(x - center) < half && side * (y - origin) > front) {
+            if (Math.abs(oldX - center) >= half)
+              x = center + Math.sign(oldX - center) * half;
+            else y = origin + side * front;
+          }
+        }
+      }
     }
     if (active === 2) {
       // The sofa leaves an aisle by Valera’s door. Give the shoes their
@@ -2149,7 +2171,6 @@ function show(type, id) {
       city: "Манчестер Сити",
       expectation: "После окончания СВО • ожидание и реальность",
       zenit: "Зенит",
-      naruto: "Наруто Узумаки",
       poster: "Афиша Макса Коржа в Стамбуле",
       referee: "Портрет футбольного судьи",
     }[type];
@@ -2220,11 +2241,6 @@ $("#full").onclick = () =>
     ? document.exitFullscreen()
     : document.documentElement.requestFullscreen();
 const ray = new T.Raycaster();
-// Table miniatures are scenery. Keep wheel zoom for the other exhibits.
-const miniatures = new T.Box3(
-  new T.Vector3(-0.51, -5.97 - 0.26, 0.8),
-  new T.Vector3(0.51, -5.97 + 0.11, 1.1),
-);
 function aimRay(a, b) {
   ray.setFromCamera(
     { x: (2 * a) / innerWidth - 1, y: 1 - (2 * b) / innerHeight },
@@ -2235,14 +2251,9 @@ function monitorUV(event) {
   aimRay(event.clientX, event.clientY);
   return ray.intersectObject(footballScreen, false)[0]?.uv;
 }
-function pointsAtMiniatures(a, b) {
-  aimRay(a, b);
-  // Don't select the turtle shelf through small gaps between the miniatures.
-  return active === 1 && ray.ray.intersectsBox(miniatures);
-}
 function pick(a, b) {
-  if (resting || seated || drinking || crossing || pointsAtMiniatures(a, b))
-    return;
+  if (resting || seated || drinking || crossing) return;
+  aimRay(a, b);
   if (active === 5) {
     if (ray.ray.distanceToPoint(lift.button) < 0.12) useDoor(lift);
     return;
@@ -2265,8 +2276,11 @@ function pick(a, b) {
   if (k === 22 || k === 23)
     return useDoor(doors.find((d) => d.pivot === hit.object.parent));
   if (active) {
-    if (active === 1 && k >= 100 && k <= 104)
+    if (active === 1 && k >= 100 && k <= 104) {
+      if (hit.point.y < -5.9)
+        return go(view === 101 ? 102 : view === 102 ? 103 : 101);
       return go(view === 85 ? 86 : view === 86 ? 81 : 85);
+    }
     if (active === 2 && k >= 111 && k <= 116)
       return go(view === 96 ? 97 : view === 97 ? 24 : 96);
     if (k === 27) return show("expectation");
@@ -2387,10 +2401,10 @@ function pick(a, b) {
     if (
       k === 24 ||
       k === 25 ||
-      (k === 4 && hit.point.y < -8 && Math.abs(hit.point.x + 0.55) < 0.91)
+      (k === 4 && hit.point.x < -2.2 && Math.abs(hit.point.y - turtleShelfY) < 0.91)
     ) {
       if (view === 10) return go(9);
-      focusBay = hit.point.x < -0.55 ? 0.435 : -0.435;
+      focusBay = hit.point.y < turtleShelfY ? -0.435 : 0.435;
       focusLevel = [0.41, 1.077, 1.777, 2.37][
         clamp(Math.floor((hit.point.z - 0.11) / 0.7), 0, 3)
       ];
@@ -2519,8 +2533,7 @@ canvas.onwheel = (e) => {
     held ||
     seated ||
     drinking ||
-    crossing ||
-    (e.deltaY < 0 && pointsAtMiniatures(e.clientX, e.clientY))
+    crossing
   )
     return;
   manual();
@@ -2590,6 +2603,8 @@ window.addEventListener("keydown", (e) => {
   if (e.code === "Escape" && view === catView) return go(0);
   if (e.code === "Escape" && (view === 85 || view === 86))
     return go(view === 86 ? 85 : 81);
+  if (e.code === "Escape" && (view === 101 || view === 102))
+    return go(view === 102 ? 101 : 103);
   if (e.code === "Escape" && (view === 96 || view === 97))
     return go(view === 97 ? 96 : 24);
   if (e.code === "Escape" && view === 77) return go(1);
@@ -2756,7 +2771,7 @@ async function start() {
   ] = await Promise.all([
     prepareBook(art).then(done),
     geometryBytes("room.bin?v=51"),
-    geometryBytes("valera.bin?v=50"),
+    geometryBytes("valera.bin?v=57"),
     geometryBytes("damir.bin?v=50"),
     geometryBytes("slava.bin?v=35"),
     geometryBytes("sergey.bin?v=23"),
@@ -2881,6 +2896,10 @@ async function start() {
     white: [5, 84],
     madara: [1, 85],
     "madara-face": [1, 86],
+    hashirama: [1, 101],
+    "hashirama-face": [1, 102],
+    "hashirama-sofa": [1, 103],
+    turtles: [1, 104],
   };
   const [index, initial] = Object.hasOwn(routes, requested)
     ? routes[requested]

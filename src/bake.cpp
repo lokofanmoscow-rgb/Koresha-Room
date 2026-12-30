@@ -293,11 +293,12 @@ Vec lighting(Vertex v) {
   light = light +
           Vec{1, .53, .18} * (ao * (.23 + .82 * max(0.f, n.dot(lamp.unit()))) /
                               (.21 + lamp.dot(lamp) * 2.1));
-  for (int i = 0; i < (gallery ? 5 : hasSpaten ? 1 : 4); ++i) {
+  for (int i = 0; i < (gallery ? 5 : hasSpaten || hasDisplay ? 1 : 4); ++i) {
     float x = gallery     ? (i - 2) * 1.03f
+              : hasDisplay ? .91f
               : hasSpaten ? -1.03f
                           : (i - 1.5f) * 1.16f;
-    float dz = 3 - p.z, dx = p.x - x;
+    float dz = (hasDisplay ? 2.58f : 3.f) - p.z, dx = p.x - x;
     if (dz < 0)
       continue;
     float f = expf(-(dx * dx + 2.7 * (p.y - 2.89) * (p.y - 2.89)) /
@@ -307,9 +308,9 @@ Vec lighting(Vertex v) {
   }
   if (k == 24 || k == 25) {
     // Broad soft light from the front and recessed strips under each shelf.
-    float inside = clamp((2.9f - p.y) * 1.5f, 0.f, 1.f);
+    float inside = clamp((3.f - p.x) * 1.5f, 0.f, 1.f);
     float fill = .27f + .73f * ao;
-    Vec key = Vec{-.34f, -.82f, .52f}.unit();
+    Vec key = Vec{-.82f, .34f, .52f}.unit();
     float diffuse = max(0.f, n.dot(key));
     float level = (.50f + .62f * diffuse) * (.65f + .35f * inside);
     light = light * .38f + Vec{1.f, .973f, .92f} * (fill * level);
@@ -321,16 +322,12 @@ Vec lighting(Vertex v) {
                    (.095f + .16f * dz)) / (.6f + dz);
     light = light + Vec{1, .72, .44} * (ao * f);
   };
-  // Both sofas have raised picture lights.
-  if (hasDisplay && p.y < -2.3f)
-    posterLight(p.x + .67f, 2.9f + p.y, 3.03f);
   if (p.z < 2.56f) {
     if (hasSpaten && p.y < -2.3f)
       for (float x : {-.72f, .70f})
         posterLight(p.x - x, 2.9f + p.y);
     if (hasDisplay && p.x > 2.4f)
-      for (float y : {1.52f, .08f, -1.5f})
-        posterLight(p.y - y, 3.f - p.x);
+      posterLight(p.y - 1.18f, 3.f - p.x);
     if (hasBalloon && p.x > 2.4f)
       for (float y : {1.40f, 0.f, -1.315f})
         posterLight(p.y - y, 3.f - p.x);
@@ -368,8 +365,10 @@ Vec lighting(Vertex v) {
     float fill = (.34f + .66f * ao) * (.49f + .55f * key);
     light = light * .36f + Vec{1, .98, .955} * fill;
   }
-  if ((k >= 27 && k <= 30) || k == 10 || k == 64 || k == 72 || k == 20 || k == 21 ||
-      (k >= 14 && k <= 17))
+  // No artificial fill for the unlit prints above the two sofas.
+  bool unlitPrint = hasDisplay && (k == 27 || k == 29);
+  if ((!unlitPrint && k >= 27 && k <= 30) || k == 10 || k == 64 ||
+      k == 72 || k == 20 || k == 21 || (k >= 14 && k <= 17))
     light = light * .43 + Vec{.68, .64, .59};
   if (k == 34 && p.z < .821f)
     light = light * (.44f + .56f * ao);

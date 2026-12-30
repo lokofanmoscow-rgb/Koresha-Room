@@ -320,7 +320,7 @@ def skirt(m):
     )
 
 
-def trunk(m):
+def trunk(m, broad_plates=False):
     loft(
         m,
         DARK,
@@ -379,12 +379,17 @@ def trunk(m):
             2,
             0.78,
         )
-    for j, (z, y, w) in enumerate(
-        [(82, -16.6, 15), (91, -18.3, 16), (101, -19.8, 17), (108.9, -20, 16.3)]
-    ):
-        plate(
-            m, (0, y + 1, z, w - 0.3), (0, y - 0.36, z - 10.4, w), bow=3, laces=j != 0
-        )
+    if broad_plates:
+        plate(m, (0, -16, 86, 16), (0, -17.9, 73, 16.8), laces=False)
+        plate(m, (0, -18.3, 104, 16.8), (0, -19.1, 84, 18.2))
+        plate(m, (0, -19.6, 110.2, 15.4), (0, -20.1, 102, 16.6))
+    else:
+        for j, (z, y, w) in enumerate(
+            [(82, -16.6, 15), (91, -18.3, 16), (101, -19.8, 17), (108.9, -20, 16.3)]
+        ):
+            plate(
+                m, (0, y + 1, z, w - 0.3), (0, y - 0.36, z - 10.4, w), bow=3, laces=j != 0
+            )
     for j in range(3):
         loft(
             m,
@@ -468,7 +473,7 @@ def trunk(m):
                         m.oval(INK, q, (0.78, 0.78, 0.72), sides=9, rows=5)
 
 
-def arms(m):
+def arms(m, guards=False):
     # Gathered sleeves and cuffs. The left forearm lies across the raised knee.
     for data in [
         [
@@ -498,20 +503,43 @@ def arms(m):
             (9, -33, 102.8, 4.08),
         ],
     ]:
-        sweep(m, CLOTH, data, 25, 3, 0.051)
+        if guards:
+            # Sleeves stop at the elbows. Fitted plates taper along both
+            # forearms, following the bend above the raised knee.
+            # Tuck the last cloth rings inside the lip of the bracer.
+            sleeve = data[:4] + [(*data[4][:3], 6.9), (*data[5][:3], 4.1)]
+            sweep(m, CLOTH, sleeve, 25, 3, 0.051)
+            left = data[0][0] < 0
+            end = (-14.4, -43.2, 61.6) if left else (1.5, -35.6, 98.2)
+            guard = sweep(m, ARMOR, [
+                (*data[4][:3], 8.38 if left else 8.14),
+                (*data[6][:3], 7.43 if left else 7.18),
+                (*data[8][:3], 6.46),
+                (*data[10][:3], 5.59),
+                (*end, 4.52),
+            ], 22, 3)
+            for i, inner in [(0, 0.56), (-1, 0.64)]:
+                rim = guard[i]
+                m.patch(EDGE, [rim, rim.mean(axis=0) * (1 - inner) + rim * inner])
+                m.wire(EDGE, rim, 0.24)
+            m.wire(TRIM, guard[-2], 0.105)
+        else:
+            sweep(m, CLOTH, data, 25, 3, 0.051)
     for a, b, c in [
         ((-19, -36.8, 71), (-15, -42.3, 63.4), (-13.7, -44.3, 60)),
         ((11, -32, 103), (3, -35, 99), (-1, -36.9, 96.4)),
     ]:
         a, b, c = map(np.array, (a, b, c))
         sweep(m, SKIN, [(*a, 4.1), (*b, 3.54), (*c, 3.6)], 18)
-        t = unit(c - b)
-        sweep(
-            m, GLOVE, [(*(b - t), 4.15), (*b, 4.86), (*c, 4.64), (*(c + t), 4.05)], 18
-        )
-        for q in (b, c):
-            sweep(m, INK, [(*(q - t * 0.21), 4.75), (*(q + t * 0.22), 4.81)], 16)
-    # Relaxed bare fingers. Each knuckle follows a separate arc.
+        if not guards:
+            # A soft, continuous glove from the wrist into the palm.
+            t = unit(c - b)
+            leather = sweep(m, GLOVE, [
+                (*(b - t * 1.8), 3.92), (*b, 3.86), (*c, 3.74), (*(c + t * 2.2), 3.5)
+            ], 20)
+            m.wire(FINE, leather[0], 0.105, 6)
+    hand = SKIN if guards else GLOVE
+    # Each knuckle follows a separate arc.
     for palm, theta, xdir in [
         ((-12.7, -46.8, 56.5), 0.17, 1),
         ((-3.75, -38.7, 92.9), -0.71, -1),
@@ -524,9 +552,9 @@ def arms(m):
                 -d * cos(theta) + x * sin(theta),
             ]
 
-        sweep(
+        palm_surface = sweep(
             m,
-            SKIN,
+            hand,
             [
                 (*pos(0, 2.1, -5), 3.7, 2.8),
                 (*pos(0, 0, -1), 4.35, 2.4),
@@ -538,14 +566,20 @@ def arms(m):
             0.029,
             (1, 0, 0),
         )
+        if not guards:
+            # Three raised darts on the back of the hand, with soft seams
+            # around the knuckles instead of the old pair of wrist rings.
+            for j in (3, 5, 7):
+                path = palm_surface[2:-1, j]
+                m.wire(FINE, path, np.linspace(0.06, 0.12, len(path)), 5)
         for i in range(4):
             x = xdir * (i - 1.5) * 2.03
             l = (5.28, 7.26, 8.05, 7.43)[i]
             base = pos(x, -1, 3)
             drift = 0.6 if theta > 0 else 3.25
-            sweep(
+            finger = sweep(
                 m,
-                SKIN,
+                hand,
                 [
                     (*base, 1.09),
                     (*(base + [0.04, -0.15, l * -0.36]), 1.06),
@@ -556,10 +590,13 @@ def arms(m):
                 10,
                 3,
             )
-            m.oval(SKIN, base + [0, -0.8, -0.25], (0.87, 0.41, 1.13), sides=10, rows=6)
+            if not guards:
+                m.wire(INK, finger[3], 0.075, 5)
+                m.wire(INK, finger[6], 0.07, 5)
+            m.oval(hand, base + [0, -0.8, -0.25], (0.87, 0.41, 1.13), sides=10, rows=6)
         sweep(
             m,
-            SKIN,
+            hand,
             [
                 (*pos(2.42 * xdir, 1, -2.61), 1.81),
                 (*pos(4.4 * xdir, 1.33, 0.53), 1.49),
@@ -571,7 +608,7 @@ def arms(m):
         )
 
 
-def face(m):
+def sculpt(m, square_jaw=False):
     # Local zero is the line of sight. Sculpt the jaw and eye sockets, then
     # project the small graphic features onto that same surface.
     profile = curve(
@@ -590,6 +627,14 @@ def face(m):
         ],
         5,
     )
+
+    if square_jaw:
+        # A broader chin and straighter cheeks on the second head.
+        height = profile[:, 0]
+        profile[:, 1] += np.interp(
+            height, [-12.2, -11.8, -9.8, -6.8, -3, 1, 13],
+            [0, 0.96, 1.1, 0.7, 0.28, 0, 0],
+        )
 
     def contour(z):
         return [np.interp(z, profile[:, 0], v) for v in profile.T[1:]]
@@ -629,6 +674,11 @@ def face(m):
             6,
         )
 
+    return point, draw
+
+
+def face(m):
+    point, draw = sculpt(m)
     for s in (-1, 1):
         m.oval(SKIN, (s * 8.15, -0.45, -2.35), (1.54, 1.39, 3.05), 0.86)
         # Eyelid, deep socket and concentric iris are separate curved patches.
@@ -873,7 +923,7 @@ def mane(m):
             )
 
 
-def build(part, grid):
+def build(part, grid, gaze):
     m = Model(grid, (0, 2.19, 0), 0, 0.01)
     part("Мадара • поножи и сандалии")
     legs(m)
@@ -881,14 +931,11 @@ def build(part, grid):
     skirt(m)
     part("Мадара • нагрудник и наплечники")
     trunk(m)
-    part("Мадара • рукава и кисти")
+    part("Мадара • рукава и перчатки")
     arms(m)
     part("Мадара • грива")
     mane(m)
-    # Incline the face slightly to the side and lower the chin.
-    h = Model(grid, (-0.011, 2.08, 1.352), -0.12, 0.0104)
-    a = 0.105
-    h.axes = np.array([[cos(a), 0, -sin(a)], [0, 1, 0], [sin(a), 0, cos(a)]]) @ h.axes
+    h = Model(grid, (0, 2.08, 1.352), gaze, 0.0104)
     part("Мадара • лицо")
     face(h)
     part("Мадара • чёлка")

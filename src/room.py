@@ -44,7 +44,7 @@ portraits = (
     if slava or sergey
     else [-0.78]
     if damir
-    else [-1.19]
+    else [0.91]
     if valera
     else [-2.06, -1.03, 0, 1.03, 2.06]
 )
@@ -105,9 +105,7 @@ maps = {
     if sergey
     else "naruto-event.jpg"
     if slava
-    else "rice.jpg"
-    if damir
-    else "naruto.jpg",
+    else "rice.jpg",
     39: "bag.png",
     44: "brews.jpg",
     45: "brews.jpg",
@@ -869,7 +867,8 @@ def plant(x, y, z, s):
 
 
 if private:
-    plant(-2.505 if sergey else -2.282, 2.248, 0.012, 1.13)
+    if not valera:
+        plant(-2.505 if sergey else -2.282, 2.248, 0.012, 1.13)
 else:
     import knife, spectacles
     from winter import build as build_winter
@@ -1212,13 +1211,24 @@ if private:
         build_bag(select_part, grid, ty)
     else:
         from collection import build
-        from display import build_display
-        import madara
+        from display import baton
+        import madara, hashirama
 
-        madara.build(select_part, grid)
-
+        # The second sofa stops before the portrait, leaving a clear strip
+        # of wall between the right arm and the outer edge of the frame.
+        madara_x, hashirama_x = -0.67, -0.99
+        if "--echo" not in sys.argv:
+            for (name, c, k), patches in list(groups.items()):
+                if name == "Кожаный диван":
+                    groups[("Диван Хаширамы", c, k)] = patches
+            # The characters' local axes are a half turn apart. A matching
+            # head rotation aligns their eyes across the table.
+            gaze = math.atan2(madara_x - hashirama_x, 2 * 2.08)
+            madara.build(select_part, grid, gaze)
+            hashirama.build(select_part, grid, gaze)
+            select_part("Тонфа • литая рукоять")
+            baton(grid, ty)
         build(box, grid, select_part)
-        build_display(grid, select_part, ty)
 
     # The side passage has one moving leaf and a casing on each side.
     if side_door is not None:
@@ -1242,8 +1252,8 @@ if private:
             pts = p * (-1, -1, 1) + (door_x + next_door, 0, 0)
             groups.setdefault(key, []).append((pts, n * (-1, -1, 1), uv, f))
 
-    # Centre the seated figures under the prints. Raise the lights with them.
-    sofa_x = -0.67 if valera else -0.31
+    # Centre the seated figures under the prints.
+    sofa_x = madara_x if valera else -0.31
     poster_lift = 0.47 if valera else 0.34 if damir else 0
     entry_posters = "Постеры • Рубин и Спартак"
     if valera:
@@ -1265,18 +1275,24 @@ if private:
         if damir
         else [
             (27, sofa_x, 1.84, 1.84 * 992 / 1585),
-            (28, 1.52, 1.12, 1.12),
-            (29, 0.08, 1.12, 1.12),
-            (30, -1.5, 1.44, 1.08),
+            # Leave the same 1.15 m at each end of the display wall.
+            (28, 1.18, 1.12, 1.12),
+            (29, -hashirama_x, 1.12, 1.12),
         ]
     )
 
     def on_entrance_wall(k):
         return k == 27 or kirill or (damir and k != 30)
 
+    def has_picture_light(k):
+        # The two prints over Valera's sofas receive only room light.
+        return not valera or k == 28
+
     for k, y, w, h in posters:
-        part = "Постеры • Манчестер Сити, Зенит, Наруто"
-        if on_entrance_wall(k):
+        part = "Постер • Манчестер Сити"
+        if valera and k == 29:
+            part = "Постер • Зенит"
+        elif on_entrance_wall(k):
             part = entry_posters
         elif sergey:
             part = "Постеры • Локомотив и Noize MC"
@@ -1324,6 +1340,8 @@ if private:
                     layer,
                     0.04,
                 )
+        if not has_picture_light(k):
+            continue
         rod(brass, (3.05, y, 2.56), (2.79, y, 2.56), 0.017, 2)
         rod(gold, (2.79, y - 0.31, 2.56), (2.79, y + 0.31, 2.56), 0.037, 2)
         box(ivory, 2.796, y, 2.527, 0.036, 0.56, 0.014, 4)
@@ -1348,12 +1366,18 @@ for (label, c, k), items in sorted(groups.items(), key=lambda item: item[0][2]):
         # Its centreline at x=-0.28 now coincides with the referee at y=0.75.
         p = p[:, [1, 0, 2]] * (-1, 1, 1) + (0.10, 1.03, 0)
         n = n[:, [1, 0, 2]] * (-1, 1, 1)
+    if valera and not echo and label.startswith(("Берёзовый стеллаж", "Коллекция •")):
+        # Keep the entire display rigid, down to the little lights and toys.
+        # The distorted Backrooms copy uses its original local coordinates.
+        p = p[:, [1, 0, 2]] * (1, -1, 1) + (0.10, -0.35, 0)
+        n = n[:, [1, 0, 2]] * (1, -1, 1)
     if (valera or damir) and (
-        label == "Кожаный диван" or label.startswith(("Мадара •", "Кака •"))
+        label in ("Кожаный диван", "Диван Хаширамы")
+        or label.startswith(("Мадара •", "Кака •", "Хаширама •"))
     ):
         # Keep the seat height and depth, including the contact points of
         # both sandals. Only the sofa is narrower between door and lamp.
-        if label == "Кожаный диван":
+        if label in ("Кожаный диван", "Диван Хаширамы"):
             width = 0.7 if valera else 0.74
             if damir:
                 # Deep petrol leather, ochre piping and warm ivory pillows.
@@ -1365,12 +1389,19 @@ for (label, c, k), items in sorted(groups.items(), key=lambda item: item[0][2]):
             p[:, 0] *= width
             n[:, 0] /= width
             n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-10)
-        p = p * (-1, -1, 1) + (sofa_x, 0, 0)
-        n *= (-1, -1, 1)
+        if label == "Диван Хаширамы" or label.startswith("Хаширама •"):
+            p[:, 0] += hashirama_x
+        else:
+            p = p * (-1, -1, 1) + (sofa_x, 0, 0)
+            n *= (-1, -1, 1)
     if private and label == entry_posters:
         # Rotate frames, prints and lamps together onto the entrance wall.
         p = p[:, [1, 0, 2]] * (1, -1, 1) + (0, 0.10, poster_lift)
         n = n[:, [1, 0, 2]] * (1, -1, 1)
+    if label == "Постер • Зенит":
+        # Face the other way across the table, directly above Hashirama.
+        p = p[:, [1, 0, 2]] * (-1, 1, 1) + (0, -0.10, poster_lift)
+        n = n[:, [1, 0, 2]] * (-1, 1, 1)
     if label == "Афиша • Макс Корж":
         p[:, 0] -= 0.16
     if label == "Проигрыватель":
@@ -1467,6 +1498,8 @@ for x in portraits:
     light("Галерея", (x, 2.51, 2.94), (1, 0.78, 0.51), 12, 0.44, (x, 2.91, 1.79))
 if private:
     for k, y, _, _ in posters:
+        if not has_picture_light(k):
+            continue
         source, target = (2.75, y, 2.5), (3, y, 1.7)
         if on_entrance_wall(k):
             source = (y, -2.65, 2.5 + poster_lift)
@@ -1485,7 +1518,7 @@ if private:
             )
     elif valera:
         light(
-            "Витрина", (0.55, 1.46, 2.6), (1, 0.94, 0.86), 65, 1.95, (0.55, 2.7, 1.38)
+            "Витрина", (1.56, -0.90, 2.6), (1, 0.94, 0.86), 65, 1.95, (2.8, -0.90, 1.38)
         )
 cam = bpy.data.objects.new("Вход", bpy.data.cameras.new("Камера"))
 cam.location = (2.46, -2.05, 1.49) if kirill else (0.51, -2.46, 1.40)

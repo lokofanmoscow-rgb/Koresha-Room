@@ -51,11 +51,17 @@ test("Kaká sits between the club posters with clearance below both frames", () 
   for (const layer of [28, 29]) assert.ok(lowerEdges.get(layer) - top > 0.1);
 });
 
-test("Madara has red plates and bare skin while both leg wraps stay white", () => {
+test("Madara wears two gloves, red plates and white leg wraps", () => {
   const skin = new Set(),
+    gloves = new Set(),
     wraps = new Set();
   let armor = false;
   visit("valera", (layer, tint, x, y, z) => {
+    if (y >= 0) return;
+    if (layer === 100 && tint === 0x26262a && y < -1.6) {
+      if (z > 0.45 && z < 0.55) gloves.add("lower");
+      if (z > 0.8 && z < 0.93) gloves.add("raised");
+    }
     if (layer === 101 && tint === 0xa83d42) armor = true;
     if (layer === 102 && tint === 0xefbd98) {
       if (z > 1.15) skin.add("face");
@@ -66,8 +72,86 @@ test("Madara has red plates and bare skin while both leg wraps stay white", () =
       wraps.add(z < 0.45 ? "lower" : "raised");
   });
   assert.ok(armor);
+  assert.deepEqual(gloves, new Set(["lower", "raised"]));
   assert.deepEqual(skin, new Set(["feet", "arms", "face"]));
   assert.deepEqual(wraps, new Set(["lower", "raised"]));
+});
+
+test("the two seated figures look at each other across Valera’s table", () => {
+  // The line between the eyes is perpendicular to the line of sight.
+  function eye() {
+    return { x: 0, y: 0, z: 0, count: 0 };
+  }
+  const madara = [eye(), eye()], hashirama = [eye(), eye()];
+  visit("valera", (layer, tint, x, y, z) => {
+    if (layer !== 102 || (tint !== 0xfafafa && tint !== 0xfff4dd)) return;
+    const pair = y < 0 ? madara : hashirama;
+    const point = pair[x < (y < 0 ? -0.67 : -0.99) ? 0 : 1];
+    point.x += x;
+    point.y += y;
+    point.z += z;
+    point.count++;
+  });
+  for (const point of [...madara, ...hashirama]) {
+    assert.ok(point.count);
+    for (const key of ["x", "y", "z"]) point[key] /= point.count;
+  }
+  const dx = (madara[0].x + madara[1].x - hashirama[0].x - hashirama[1].x) / 2;
+  const dy = (madara[0].y + madara[1].y - hashirama[0].y - hashirama[1].y) / 2;
+  assert.ok(dy < -3.9 && Math.abs(madara[0].z - hashirama[0].z) < 0.005);
+  for (const [left, right] of [madara, hashirama]) {
+    const slope = (right.y - left.y) / (right.x - left.x);
+    assert.ok(Math.abs(dx + dy * slope) < 0.02);
+  }
+});
+
+test("Zenit is over Hashirama, clear of the portrait, and City and the display are centred together", () => {
+  let sofaEdge = -Infinity, frameEdge = Infinity, hairTop = 0;
+  let zenitBottom = Infinity, zenitLeft = Infinity, zenitRight = -Infinity;
+  let shelfEnd = Infinity, shelfStart = -Infinity, cityEnd = -Infinity, cityStart = Infinity;
+  const layers = new Set();
+  visit("valera", (layer, tint, x, y, z) => {
+    layers.add(layer);
+    if (layer === 5 && tint === 0xa45127 && y > 1.8) sofaEdge = Math.max(sofaEdge, x);
+    if (layer === 1 && tint === 0x925330 && x > 0 && y > 2.82 && z > 1 && z < 2.3)
+      frameEdge = Math.min(frameEdge, x);
+    if (layer === 103 && y > 1.5) hairTop = Math.max(hairTop, z);
+    if (layer === 29) {
+      assert.ok(y > 2.8);
+      zenitLeft = Math.min(zenitLeft, x);
+      zenitRight = Math.max(zenitRight, x);
+      zenitBottom = Math.min(zenitBottom, z);
+    }
+    if (layer === 24 || layer === 25) {
+      assert.ok(x > 2.27);
+      shelfEnd = Math.min(shelfEnd, y);
+      shelfStart = Math.max(shelfStart, y);
+    }
+    if (layer === 28) {
+      assert.ok(x > 2.9);
+      cityStart = Math.min(cityStart, y);
+      cityEnd = Math.max(cityEnd, y);
+    }
+  });
+  for (const k of [10, 24, 25, 27, 28, 29, 31]) assert.ok(layers.has(k));
+  for (const k of [7, 30, 32]) assert.ok(!layers.has(k));
+  assert.ok(frameEdge - sofaEdge > 0.2 && frameEdge - sofaEdge < 0.3);
+  assert.ok(hairTop > 1.45 && zenitBottom - 0.058 > hairTop);
+  assert.ok(Math.abs((zenitLeft + zenitRight) / 2 + 0.99) < 0.001);
+  // City’s wooden frame extends 5.75 cm beyond the print.
+  assert.ok(cityStart - 0.0575 > shelfStart);
+  assert.ok(Math.abs(cityEnd + 0.0575 + shelfEnd) < 0.01);
+});
+
+test("only the City poster has a picture light in Valera’s room", () => {
+  let cityLamp = false;
+  visit("valera", (layer, tint, x, y, z) => {
+    if (layer !== 4) return;
+    if (x > 2.7 && Math.abs(y - 1.18) < 0.3 && z > 2.5) cityLamp = true;
+    // The two higher frames above the sofas have no lamp on either wall.
+    assert.ok(!(Math.abs(y) > 2.6 && x < 0 && z > 2.9));
+  });
+  assert.ok(cityLamp);
 });
 
 test("the shared computer faces into the room directly below the referee", () => {
