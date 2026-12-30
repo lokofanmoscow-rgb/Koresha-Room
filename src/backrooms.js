@@ -1,6 +1,7 @@
 // Both meshes face the same way. The yellow side begins at the far wall of
 // the fifth room, and is only drawn when the player's eyes have crossed it.
 export const seam = { x: 1.36, y: -26.55, half: 0.53 };
+export const flume = { offset: 4.45, height: 1.28 };
 export const mazeWalkSpeed = 2.12;
 // Keep the lens just in front of the flush window. Blend back to normal
 // clearance past the jambs so strafing can never catch the player there.
@@ -193,6 +194,12 @@ export const mazeShader = `
      return;
    #endif
    #if K==52
+     if(abs(local.y)<.003){
+       vec2 q=vec2(local.x+${flume.offset},local.z-${flume.height});
+       if(length(q)<.87) discard;
+       // The flange casts a narrow shadow on the original wallpaper.
+       col*=1.-.53*exp(-16.*max(0.,length(q+vec2(.035,.037))-1.02));
+     }
      vec2 st=vec2(local.x+local.y,local.z);
      vec2 uv=st/1.59;
      float paper=texture2D(pic,uv).r;

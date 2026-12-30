@@ -38,6 +38,8 @@
 
 Слева от портрета Сергея на стене есть [синий контур](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=sergey-wall&v=46). Пройдите между полосами, чтобы попасть в [Закулисье](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=backrooms&v=46). У горы мебели можно обойти завал с двух сторон. Справа от входа находится [длинный коридор](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=backrooms-hall&v=46) с [боковым проходом](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=backrooms-side&v=46). Для выхода пройдите через синий контур в обратном направлении. Если потерялись, откройте «?» и нажмите «Вернуться к синему контуру».
 
+Встаньте в Закулисье лицом к синему контуру и пройдите вдоль стены вправо до [синего круга](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=pipe&v=59). Нажмите «залезть» или E. Сухая горка выведет в [поле](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=meadow&v=59). Идите между белыми оградами к [дому на холме](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=house&v=59). Дверь откроется сама. Пройдите в свет, чтобы вернуться к столу в комнате корешей. Весь путь можно пройти и за Мявса.
+
 Вдоль южной стены по обе стороны от синего контура спрятаны копии комнат [корешей](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=echo-friends&v=48) и [Валеры](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=echo-valera&v=48). Вдоль западной стены от входа к дальним колоннам идут комнаты [Дамира](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=echo-damir&v=48), [Славы](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=echo-slava&v=48), [Сергея](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=echo-sergey&v=48) и [Кирилла](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=echo-kirill&v=48). Из каждой можно выйти через тот же открытый проход. В копиях мебель неподвижна. Все действия с ней доступны в исходных комнатах.
 
 В общей комнате край круглого стола уходит в ковролин. У Валеры стеллаж врастает в потолок, а у Дамира дверцы шкафа уменьшаются к углу. Единственный в этих шести копиях проигрыватель находится у Славы. У Сергея из стены торчит кресло, у Кирилла кровать загибается вверх. За стёклами в этих комнатах видны жёлтые обои.
@@ -186,5 +188,18 @@ ffmpeg -i "Goodbye To A World.mp3" -map_metadata -1 -vn -af 'atrim=end=177,afade
 Сайт начинает загружать первый трек при подходе к синему контуру или при прямом входе в Закулисье. В автономный HTML встроены обе записи. Чтобы подготовить их из исходных стереозаписей с помощью FFmpeg, выполните `python3 src/score.py "1. Handprint.mp3" "2. People In San Jose.mp3"`. Скрипт сокращает паузы и копирует исходные аудиоданные MP3 (320 кбит/с) в `docs/handprint.mp3` и `docs/people-in-san-jose.mp3` без перекодирования. Проигрыватель выравнивает громкость и слегка ослабляет высокие частоты только у этих двух записей.
 
 Каталог `build/` исключён из Git. Веб-геометрия и файл Blender создаются одним скриптом. Геометрию шести жилых комнат задаёт `src/room.py`. Параметры стартовых ракурсов находятся в функции `pose` в `src/viewer.js`. Для повторной генерации узора ковра и текстуры дерева доступны `npm run rug` и `python3 src/wood.py` (нужен Pillow).
+
+### Поле за трубой
+
+Сайт подгружает `docs/meadow.bin` при входе в Закулисье. Для запуска хватает готового файла в репозитории. Для повторного экспорта укажите путь к исходной сцене Blender.
+
+```sh
+blender -b --disable-autoexec /путь/к/Dreamcore-01-Home.blend --python-exit-code 1 -P src/meadow.py
+node --test tests/*.mjs
+```
+
+Скрипт сохраняет геометрию, цвета вершин, высоты рельефа и границы препятствий. Зелёная дверь в саду исключена из экспорта. Анимация дверного полотна в доме, освещение прохода, ветер и вращение лопастей собраны в `src/meadow.js`. Форма горки и траектории камеры описаны в `src/slide.js`.
+
+### Автономная версия
 
 Для автономного HTML после `npm ci` выполните `python3 src/standalone.py`. Файл `build/Koresha-Room.html` содержит модель, код и все текстуры. Открывайте его в браузере с JavaScript и WebGL 2.

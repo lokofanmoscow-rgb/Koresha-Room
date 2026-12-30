@@ -5,6 +5,8 @@ import {
 } from "./terminal.js";
 import { createStandings } from "./standings.js";
 import { createLift } from "./lift.js";
+import { createMeadow, fieldSpeed, threshold } from "./meadow.js";
+import { createSlide, mouth, flightPose, fallingPose } from "./slide.js";
 import { createRunner } from "./runner.js";
 import { upperAudio, liftEffects } from "./upper-audio.js";
 import { mazeSound, mazeShader, seam, eastWindow } from "./backrooms.js";
@@ -464,6 +466,7 @@ const titles = [
   "Комната Сергея",
   "Закулисье",
   "Комната Кирилла",
+  "Ты дома",
 ];
 // Shared landing views for direct links and the room buttons.
 const roomRoutes = {
@@ -848,6 +851,7 @@ function phoneFrame(t) {
 
 function leaveGame() {
   if (!held && !playing) return;
+  if (travel) finishTravel();
   const origin = held || playing;
   resetControls();
   if (crossing) {
@@ -880,6 +884,9 @@ const tableY = () => -5.9 * active - 0.07;
 function pose(i) {
   const ratio = innerWidth / innerHeight;
   if (i === catView) return cat.followPose(ratio);
+  if (i === 107) return [mouth.x, mouth.y - 1.77, 1.5, 0, -.12, clamp(118 - ratio * 24, 76, 111)];
+  if (i === 108) return flightPose(1.18, ratio < 1);
+  if (i === 109) return [0,143,field.ground(0,143)+1.62,0,-.045,ratio < .86 ? 90 : 64];
   const thin = ratio < 0.86;
   const fit = (h, w) =>
     clamp((360 / PI) * Math.atan(max(h, w / ratio)), 30, 115);
@@ -1179,6 +1186,122 @@ function moveCamera(i, dest, instant = false) {
     duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : 880,
   };
 }
+const slide = createSlide();
+const flash = $("#doorLight");
+let field, fieldPromise, waiting, travel;
+
+function loadField() {
+  // Start loading once inside the maze. A network failure must not block
+  // the rest of the game or prevent another attempt at the slide.
+  fieldPromise ??= fetch("meadow.bin?v=59")
+    .then(async response => {
+      if (!response.ok) throw Error("Не удалось загрузить поле");
+      field = createMeadow(new Uint8Array(await response.arrayBuffer()));
+      rooms[7].add(field.root);
+      return field;
+    })
+    .catch(error => {
+      fieldPromise = null;
+      throw error;
+    });
+  return fieldPromise;
+}
+
+function nearSlide() {
+  return active === 5 && !lift.trip.upper && !lift.trip.ride &&
+    hypot(x - mouth.x, y - mouth.y) < 1.83;
+}
+
+async function climb() {
+  if (!nearSlide() || waiting === "load" || travel) return;
+  if (!field) {
+    waiting = "load";
+    dirty = true;
+    try {
+      await loadField();
+    } catch {
+      waiting = "retry";
+      dirty = true;
+      return;
+    }
+    const resume = waiting === "load" && nearSlide() && nearby === slide && !modal.open;
+    waiting = null;
+    if (!resume) return;
+  }
+  resetControls();
+  manual();
+  runner.reset();
+  travel = { phase: "enter", time: 0, from: position(), bank: 0, steady: reduced() };
+  if (playing) {
+    // Match the actual third-person view before moving into the flume.
+    const d = camera.getWorldDirection(new T.Vector3());
+    travel.from = [...camera.position.toArray(), Math.atan2(d.x, d.y), Math.asin(d.z), camera.fov];
+    cat.mesh.visible = false;
+  }
+  document.body.classList.add("sliding");
+}
+
+function finishTravel() {
+  travel = null;
+  flash.style.opacity = 0;
+  document.body.classList.remove("sliding");
+  if (playing) {
+    cat.mesh.visible = true;
+    playing.snap = true;
+  }
+  dirty = true;
+}
+
+function throughLight() {
+  resetControls();
+  manual();
+  document.body.classList.add("sliding");
+  flash.style.opacity = 1;
+  travel = { phase: "fall", time: 0, bank: 0 };
+  switchRoom(0);
+  if (playing) cat.mesh.visible = false;
+  setPose(fallingPose(0, innerWidth < innerHeight));
+}
+
+function travelFrame(dt) {
+  const portrait = innerWidth < innerHeight;
+  travel.time += dt;
+  const t = travel.time;
+  if (travel.phase === "enter") {
+    const next = slide.sample(0, portrait, travel.steady).pose;
+    setPose(interpolate(travel.from, next, min(1, t / .63)));
+    if (t >= .63) {
+      travel.phase = "slide";
+      travel.time = 0;
+    }
+  } else if (travel.phase === "slide") {
+    // Acceleration down the first incline, then cruise to the outlet.
+    const u = min(1, (11*t - 7.6*(1-Math.exp(-t))) / slide.length);
+    if (active === 5 && u > .034) {
+      // Both ends use the same physical tube. Move its origin together with
+      // the camera while the player is surrounded by opaque walls.
+      slide.moveToField();
+      switchRoom(7);
+      if (playing) cat.mesh.visible = false;
+    }
+    if (active === 7) rooms[7].visible = u > .63;
+    const sample = slide.sample(u, portrait, travel.steady);
+    travel.bank = sample.bank;
+    setPose(sample.pose);
+    if (u === 1) {
+      travel.phase = "flight";
+      travel.time = 0;
+    }
+  } else if (travel.phase === "flight") {
+    setPose(flightPose(t, portrait));
+    if (t >= 1.18) finishTravel();
+  } else {
+    setPose(fallingPose(t, portrait));
+    flash.style.opacity = 1 - T.MathUtils.smoothstep(t, .045, .34);
+    if (t >= 1.04) finishTravel();
+  }
+}
+
 function showRooms(indices) {
   cat.mesh.visible = !!playing || indices.includes(0);
   rooms.forEach((mesh, i) => (mesh.visible = indices.includes(i)));
@@ -1195,7 +1318,7 @@ function showFloor() {
   rooms[5].visible = active === 5 && !upper;
   scene.background = upper ? whiteBackground : null;
   // The sky is 200 m beyond the window, the opposite corridor up to 55 m away.
-  camera.far = upper ? 360 : active === 5 ? 270 : 20;
+  camera.far = upper ? 360 : active === 5 ? 270 : active === 7 ? 1200 : 20;
   document.body.classList.toggle("upper", upper);
   document.body.classList.toggle("white", lift.trip.outside);
 }
@@ -1208,8 +1331,14 @@ function switchRoom(index) {
     mazeAudio?.stop(true);
   }
   active = index;
+  if (index !== 7 && !travel) flash.style.opacity = 0;
+  waiting = null;
   showRooms([index]);
+  document.body.classList.toggle("meadow", index === 7);
+  if (index === 7) field.reset();
   if (index === 5) {
+    slide.reset();
+    loadField().catch(() => {}); // Retry on interaction if preloading fails.
     renderer.compile(runner.mesh, camera, scene);
     lift.update(0, x, y);
   }
@@ -1289,7 +1418,7 @@ function leaveBed() {
 function positionPortal() {
   nearby = null;
   portal.hidden = true;
-  if (crossing || seated || drinking || anim || held || lift.trip.ride) return;
+  if (travel || crossing || seated || drinking || anim || held || lift.trip.ride) return;
   const canFeed = active === 0 && cat.food.value === 0 && inReach(bowl);
   if (view === catView && !canFeed) return;
   if (resting) {
@@ -1314,6 +1443,15 @@ function positionPortal() {
     handle = point;
     caption = text;
   }
+  if (nearSlide()) {
+    const text = waiting === "load" ? "Загрузка…" : waiting === "retry" ? "Повторить" : "залезть";
+    const p = mouth.clone().project(camera);
+    const facing = (mouth.x-x)*sin(yaw)+(mouth.y-y)*cos(yaw);
+    if (p.z > 0 && p.z < 1 && facing > 0 && (Math.abs(p.x)<1.45 || Math.abs(mouth.x-x)<.78)) {
+      p.set(clamp(p.x,-.74,.74),clamp(p.y,-.47,.5),.5).unproject(camera);
+      candidate(slide, p, text);
+    }
+  } else waiting = null;
   if (active === 5 && lift.trip.callable && inReach(lift.button)) {
     candidate(lift, lift.button, "Вызвать");
     // Seen straight on, the switch can be just past the right edge of
@@ -1430,7 +1568,8 @@ function updateCabinet(unit, t) {
   dirty = true;
 }
 function useDoor(door) {
-  if (crossing || seated || drinking || held || !door) return;
+  if (travel || crossing || seated || drinking || held || !door) return;
+  if (door === slide) return climb();
   if (door === lift) {
     if (active === 5 && lift.trip.callable && inReach(lift.button)) {
       lift.trip.call();
@@ -1543,7 +1682,7 @@ function resetControls() {
 for (const button of roomButtons) {
   const [index, landing] = roomRoutes[button.dataset.room];
   button.onclick = () => {
-    if (!room || held || crossing || seated || modal.open || reader.open) return;
+    if (!room || travel || active === 7 || held || crossing || seated || modal.open || reader.open) return;
     resetControls();
     if (resting) leaveBed();
     if (drinking) finishDrink();
@@ -1598,10 +1737,16 @@ function walk(dt) {
   if (!right && !front) return;
   manual();
   const speed =
-    (dt * (active === 5 ? lift.trip.speed(y) : 1.65)) /
+    (dt * (active === 5 ? lift.trip.speed(y) : active === 7 ? fieldSpeed(y) : 1.65)) /
     max(1, hypot(right, front));
   const dx = speed * (right * cos(yaw) + front * sin(yaw));
   const dy = speed * (front * cos(yaw) - right * sin(yaw));
+  if (active === 7) {
+    [x, y] = field.move(x, y, dx, dy, field.open);
+    z = field.ground(x, y) + 1.62;
+    if (Math.abs(x) < .66 && y >= threshold - .18 && field.open > .93) throughLight();
+    return;
+  }
   if (active === 5) {
     [x, y] = lift.move(x, y, dx, dy, rooms[5].userData.walls);
     if (
@@ -1823,8 +1968,10 @@ function positionVinyl(disc) {
 }
 let glow;
 function draw() {
-  if (playing && !playing.inspect && !drinking) {
-    chase(camera, position(), rooms[active], active === 5 ? lift.trip : null, crossing, playing.dt);
+  slide.root.visible = (active === 5 && !lift.trip.upper) ||
+    travel?.phase === "slide" || (travel?.phase === "flight" && y < .25);
+  if (playing && !playing.inspect && !drinking && !travel) {
+    chase(camera, position(), rooms[active], active === 5 ? lift.trip : null, crossing, playing.dt, active === 7 ? field : null);
   } else {
     camera.position.set(x, y, z);
     camera.lookAt(
@@ -1833,6 +1980,7 @@ function draw() {
       z + sin(pitch),
     );
     camera.fov = fov;
+    if (travel?.bank) camera.rotateZ(travel.bank);
   }
   if (active === 5 && lift.trip.outside) {
     // Retain a line of sight to the doorway even after a very long walk.
@@ -1873,7 +2021,7 @@ function draw() {
     positionVinyl(active === 4 ? noizeDisc : anthemDisc);
     return;
   }
-  if (active || crossing || held || seated || view === catView || !portal.hidden) {
+  if (travel || active || crossing || held || seated || view === catView || !portal.hidden) {
     read.hidden = pin.hidden = $("#vinyl").hidden = true;
     near = false;
     return;
@@ -2069,7 +2217,8 @@ function frame(t) {
     }
     if (cabinet.tween) updateCabinet(cabinet, t);
     if (shelves.tween) updateCabinet(shelves, t);
-    if (held) phoneFrame(t);
+    if (travel) travelFrame(elapsed);
+    else if (held) phoneFrame(t);
     else if (drinking) drinkFrame(t);
     else if (seated) computerFrame(t);
     else if (crossing) traverse(t);
@@ -2103,9 +2252,15 @@ function frame(t) {
         }
       }
     }
-    if (!held && !crossing && !seated && !drinking && !resting && !lift.trip.ride)
+    if (!travel && !held && !crossing && !seated && !drinking && !resting && !lift.trip.ride)
       walk(dt);
-    if (active === 5) {
+    if (active === 7 && rooms[7].visible) {
+      field.update(elapsed, x, y);
+      if (!travel) flash.style.opacity = Math.abs(x) < .8 && field.open > .93
+        ? T.MathUtils.smoothstep(y, threshold - .95, threshold - .17) : 0;
+      dirty = true;
+    }
+    if (active === 5 && !travel) {
       liftFrame(elapsed);
       if (
         !lift.trip.upper &&
@@ -2115,12 +2270,13 @@ function frame(t) {
         if (runner.update(t / 1000, position(), camera.aspect)) dirty = true;
       }
     }
-    if (playing) {
+    if (playing && !travel) {
       catElapsed += elapsed;
       if (dirty || catElapsed >= 1 / 30 - 0.001) {
         const [px, py, , heading] = playing.inspect ?? drinking?.from ?? position();
         playing.dt = playing.snap ? 0 : catElapsed;
         cat.drive(playing.dt, px, py, heading, rooms[active].userData.rug, !!lift.trip.ride);
+        if (active === 7) cat.mesh.position.z = field.ground(px, py);
         playing.snap = false;
         catElapsed = 0;
         dirty = true;
@@ -2288,9 +2444,10 @@ function monitorUV(event) {
   return ray.intersectObject(footballScreen, false)[0]?.uv;
 }
 function pick(a, b) {
-  if (resting || seated || drinking || crossing) return;
+  if (travel || active === 7 || resting || seated || drinking || crossing) return;
   aimRay(a, b);
   if (active === 5) {
+    if (nearSlide() && ray.ray.distanceToPoint(mouth) < .85) return climb();
     if (ray.ray.distanceToPoint(lift.button) < 0.12) useDoor(lift);
     return;
   }
@@ -2500,6 +2657,7 @@ let drag = null,
   tapped = false;
 canvas.onpointerdown = (e) => {
   if (
+    travel ||
     (resting && anim) ||
     held ||
     seated ||
@@ -2566,6 +2724,7 @@ canvas.onclick = (e) => {
 canvas.onpointercancel = () => (drag = null);
 canvas.onwheel = (e) => {
   if (
+    travel ||
     playing ||
     (resting && anim) ||
     held ||
@@ -2578,7 +2737,7 @@ canvas.onwheel = (e) => {
   fov = clamp(fov + e.deltaY * 0.03, 31, 96);
 };
 function joystick(e) {
-  if (held || resting || seated || drinking || !stick.hasPointerCapture(e.pointerId))
+  if (travel || held || resting || seated || drinking || !stick.hasPointerCapture(e.pointerId))
     return;
   const r = stick.getBoundingClientRect(),
     R = r.width / 2;
@@ -2591,7 +2750,7 @@ function joystick(e) {
     "translate(" + touchX * R * 0.55 + "px," + touchY * R * 0.55 + "px)";
 }
 stick.onpointerdown = (e) => {
-  if (held || resting || seated || drinking) return;
+  if (travel || held || resting || seated || drinking) return;
   stick.setPointerCapture(e.pointerId);
   joystick(e);
 };
@@ -2613,6 +2772,7 @@ window.addEventListener("keydown", (e) => {
     if (playing.inspect) return manual();
     return leaveGame();
   }
+  if (travel) return;
   if (resting) {
     if (!modal.open && !e.repeat && (e.code === "Escape" || e.code === "KeyE"))
       toggleBed();
@@ -2677,7 +2837,7 @@ const sound = $("#sound");
 $("#vinyl").onclick = vinyl.toggle;
 function updateAmbient() {
   if (!ambient) return;
-  const audible = roomEnabled && active !== 5 && !vinyl.playing;
+  const audible = roomEnabled && active !== 5 && active !== 7 && !vinyl.playing;
   ambient.gain.setTargetAtTime(audible ? 1 : 0, ctx.currentTime, 0.055);
   if (!audible || ctx.state !== "running") {
     clearInterval(timer);
@@ -2853,7 +3013,8 @@ async function start() {
     textures[9],
     textures[maps.indexOf("pile.webp")],
   );
-  scene.add(cat.mesh, lift.car, lift.giant);
+  rooms.push(new T.Group());
+  scene.add(cat.mesh, lift.car, lift.giant, rooms[7], slide.root);
   const routes = {
     ...roomRoutes,
     cat: [0, catView],
@@ -2921,6 +3082,9 @@ async function start() {
     "sergey-map": [4, 50],
     "sergey-wall": [4, 51],
     backrooms: [5, 52],
+    pipe: [5, 107],
+    meadow: [7, 108],
+    house: [7, 109],
     "backrooms-return": [5, 53],
     "backrooms-hall": [5, 54],
     "backrooms-side": [5, 55],
@@ -2947,6 +3111,7 @@ async function start() {
     ? routes[requested]
     : roomRoutes.friends;
   setupAudio();
+  if (index === 7) await loadField();
   if (initial === 83 || initial === 84) {
     lift.trip.upper = true;
     lift.trip.open = 1;

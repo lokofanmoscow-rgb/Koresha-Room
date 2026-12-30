@@ -1087,3 +1087,23 @@ progress {
     font-size: 13px;
   }
 }
+
+.meadow nav,
+.meadow .shade,
+.meadow header,
+.sliding nav,
+.sliding header,
+.sliding .shade,
+.sliding #stick {
+  visibility: hidden;
+}
+.meadow #stick {
+  bottom: var(--bottom);
+}
+#doorLight {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: #fffef9;
+  opacity: 0;
+}

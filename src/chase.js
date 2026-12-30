@@ -42,14 +42,16 @@ function furniture(room) {
 
 // Sweep from the shoulders backwards. On the two lift floors use the same
 // changing collision boundaries as the player, including the sliding doors.
-function clearance(x, y, dx, dy, rise, room, trip, crossing) {
-  const obstacle = trip ? null : furniture(room);
+function clearance(x, y, dx, dy, rise, room, trip, crossing, field) {
+  const obstacle = trip || field ? null : furniture(room);
   const next = crossing && furniture(crossing.nextRoom);
   const count = 32;
   let a = x, b = y;
   for (let i = 1; i <= count; i++) {
     const u = x + dx * i / count, v = y + dy * i / count;
-    if (trip) {
+    if (field) {
+      if (!field.free(u, v, field.open)) break;
+    } else if (trip) {
       if (trip.ride) {
         if (abs(u - trip.x) > 0.75 || v < trip.y - 2.05 || v > trip.y - 0.41) break;
       } else {
@@ -80,7 +82,7 @@ function clearance(x, y, dx, dy, rise, room, trip, crossing) {
 
 export function chaseCamera() {
   let reach = 1;
-  return function follow(camera, pose, room, trip, crossing, dt) {
+  return function follow(camera, pose, room, trip, crossing, dt, field) {
     const [x, y, , yaw, pitch] = pose;
     const portrait = 1 - smoothstep(camera.aspect, 0.52, 1.15);
     const radius = lerp(1.48, 1.25, portrait);
@@ -88,11 +90,17 @@ export function chaseCamera() {
     const distance = radius * cos(angle);
     const rise = radius * sin(angle);
     const dx = -distance * sin(yaw), dy = -distance * cos(yaw);
-    const limit = clearance(x, y, dx, dy, rise, room, trip, crossing);
+    const limit = clearance(x, y, dx, dy, rise, room, trip, crossing, field);
     // Retract at once to avoid clipping. Ease back out as the path clears.
     reach = !dt ? limit : min(limit, lerp(reach, limit, 1 - Math.exp(-7 * dt)));
     const height = lerp(max(1.03, rise), rise, reach);
     camera.position.set(x + reach * dx, y + reach * dy, 0.25 + height);
+    if (field) {
+      camera.position.z = max(
+        field.ground(x, y) + camera.position.z,
+        field.ground(camera.position.x, camera.position.y) + .28,
+      );
+    }
     // Frame the cat just below centre, leaving space for the path ahead.
     const lift = smoothstep(pitch, 0.32, 0.65) * reach;
     const look = atan2(height, distance * reach) - lerp(0.163, 0.124, portrait) - 0.15 * lift;
