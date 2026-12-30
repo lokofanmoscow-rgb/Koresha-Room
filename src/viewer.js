@@ -8,7 +8,7 @@ import { createLift } from "./lift.js";
 import { createMeadow, fieldSpeed, threshold, dog, dogPose } from "./meadow.js";
 import { createSlide, mouth, flightPose, fallingPose } from "./slide.js";
 import { createRunner } from "./runner.js";
-import { upperAudio, liftEffects } from "./upper-audio.js";
+import { loopAudio, liftEffects } from "./upper-audio.js";
 import { mazeSound, mazeShader, seam, eastWindow } from "./backrooms.js";
 import * as T from "three";
 import { aperture, exterior, streetShader, makeGlow } from "./red-window.js";
@@ -1218,6 +1218,7 @@ function nearSlide() {
 
 async function climb() {
   if (!nearSlide() || waiting === "load" || travel) return;
+  if (mazeEnabled) meadowMusic?.prepare();
   if (!field) {
     waiting = "load";
     dirty = true;
@@ -1295,6 +1296,7 @@ function travelFrame(dt) {
     if (u === 1) {
       travel.phase = "flight";
       travel.time = 0;
+      syncSound();
     }
   } else if (travel.phase === "flight") {
     setPose(flightPose(t, portrait));
@@ -1327,6 +1329,7 @@ function showFloor() {
   document.body.classList.toggle("white", lift.trip.outside);
 }
 function switchRoom(index) {
+  if ((active === 5 || active === 7) && index !== 7) meadowMusic?.release();
   if (active === 5) {
     runner.reset();
     lift.hide();
@@ -2854,15 +2857,16 @@ window.onblur = () => {
 };
 // The two sides of the taped wall have independent speaker settings.
 // Each page load starts with sound enabled, without persisting an old mute.
-let ctx, ambient, mazeAudio, upperMusic, effects, timer;
+let ctx, ambient, mazeAudio, upperMusic, meadowMusic, effects, timer;
 let roomEnabled = true;
 let mazeEnabled = true;
+const beyondTape = () => active === 5 || active === 7;
 let bar = 0;
 const sound = $("#sound");
 $("#vinyl").onclick = vinyl.toggle;
 function updateAmbient() {
   if (!ambient) return;
-  const audible = roomEnabled && active !== 5 && active !== 7 && !vinyl.playing;
+  const audible = roomEnabled && !beyondTape() && !vinyl.playing;
   ambient.gain.setTargetAtTime(audible ? 1 : 0, ctx.currentTime, 0.055);
   if (!audible || ctx.state !== "running") {
     clearInterval(timer);
@@ -2871,6 +2875,11 @@ function updateAmbient() {
     chords();
     timer = setInterval(chords, 2800);
   }
+}
+function musicFailed() {
+  mazeEnabled = false;
+  syncSound();
+  trackMessage("Не удалось загрузить музыку. Нажмите на динамик ещё раз.");
 }
 function setupAudio() {
   try {
@@ -2881,11 +2890,8 @@ function setupAudio() {
     ambient.connect(ctx.destination);
     ctx.onstatechange = updateAmbient;
     effects = liftEffects(ctx);
-    upperMusic = upperAudio(ctx, "goodbye.mp3", () => {
-      mazeEnabled = false;
-      syncSound();
-      trackMessage("Не удалось загрузить музыку. Нажмите на динамик ещё раз.");
-    });
+    upperMusic = loopAudio(ctx, "goodbye.mp3", musicFailed, 177);
+    meadowMusic = loopAudio(ctx, "comfort-chain.mp3", musicFailed);
   } catch {
     // Audio may be disabled or unavailable. The rooms remain usable.
     sound.hidden = true;
@@ -2900,25 +2906,22 @@ function labyrinthAudio() {
         { src: "handprint.mp3?v=25", trimDb: -2.8 },
         { src: "people-in-san-jose.mp3?v=25", trimDb: 0 },
       ],
-      () => {
-        mazeEnabled = false;
-        syncSound();
-        trackMessage(
-          "Не удалось загрузить музыку. Нажмите на динамик ещё раз.",
-        );
-      },
+      musicFailed,
     );
   }
   return mazeAudio;
 }
 function syncSound() {
-  const inside = active === 5;
-  const enabled = inside ? mazeEnabled : roomEnabled;
+  const enabled = beyondTape() ? mazeEnabled : roomEnabled;
   sound.setAttribute("aria-pressed", enabled);
   if (!ctx) return;
   if (enabled && ctx.state !== "running") ctx.resume();
   updateAmbient();
-  if (inside) {
+  if (active === 7) {
+    // The garden is loaded behind the bend, before the rider leaves the tube.
+    if (enabled && travel?.phase !== "slide") meadowMusic.play();
+    else meadowMusic.stop(false);
+  } else if (active === 5) {
     const channel = lift.trip.sound;
     if (!enabled) effects?.stop();
     if (enabled && channel === "maze") labyrinthAudio().start();
@@ -2930,7 +2933,7 @@ function syncSound() {
 // Some mobile browsers only unlock audio during a trusted interaction.
 function unlockAudio(event) {
   if (!ctx || sound.contains(event.target)) return;
-  if ((active === 5 ? mazeEnabled : roomEnabled) && ctx.state !== "running")
+  if ((beyondTape() ? mazeEnabled : roomEnabled) && ctx.state !== "running")
     ctx.resume();
   if (active === 5) mazeAudio?.gesture();
 }
@@ -2963,7 +2966,7 @@ function chords() {
   });
 }
 sound.onclick = () => {
-  if (active === 5) {
+  if (beyondTape()) {
     mazeEnabled = !mazeEnabled;
     trackMessage("");
   } else roomEnabled = !roomEnabled;

@@ -1067,10 +1067,13 @@ progress {
   background: var(--gold);
   color: #281e14;
 }
-.playing h1 {
+.playing h1,
+.meadow h1,
+.meadow .tools button:not(#sound) {
   display: none;
 }
-.playing header {
+.playing header,
+.meadow header {
   justify-content: flex-end;
 }
 .handset nav,
@@ -1090,7 +1093,6 @@ progress {
 
 .meadow nav,
 .meadow .shade,
-.meadow header,
 .sliding nav,
 .sliding header,
 .sliding .shade,

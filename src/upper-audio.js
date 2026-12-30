@@ -1,7 +1,6 @@
-// Five extra milliseconds of silence protect the 177 s loop point against
-// resampling roundoff. Wrap on the audio thread, independently of WebGL.
-export function upperAudio(ctx, url, failed) {
-  const end = 177;
+// Wrap on the audio thread, independently of WebGL. Use the entire recording
+// unless the location specifies an earlier loop point.
+export function loopAudio(ctx, url, failed, end) {
   let source,
     buffer,
     loading,
@@ -41,7 +40,7 @@ export function upperAudio(ctx, url, failed) {
     source.buffer = buffer;
     source.loop = true;
     source.loopStart = 0;
-    source.loopEnd = end;
+    source.loopEnd = end ?? buffer.duration;
     source.connect(gain);
     start = ctx.currentTime - offset;
     source.start(0, offset);
@@ -49,7 +48,7 @@ export function upperAudio(ctx, url, failed) {
   function stop(leaving) {
     desired = false;
     if (source) {
-      offset = (ctx.currentTime - start) % end;
+      offset = (ctx.currentTime - start) % source.loopEnd;
       source.stop();
       source.disconnect();
       source = null;
@@ -58,7 +57,7 @@ export function upperAudio(ctx, url, failed) {
   }
   function release() {
     stop(true);
-    // Drop the decoded stereo track when leaving the labyrinth, including
+    // Drop the decoded stereo track when leaving the location, including
     // any decode that may still be in flight on a slow connection.
     generation++;
     loading = buffer = null;
