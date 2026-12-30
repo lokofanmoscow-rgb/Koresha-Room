@@ -106,6 +106,7 @@ const maps = [
   "expectation.jpg",
   "twig.png",
   "kaka.jpg",
+  "scaletta.jpg",
   ...new Set(galleries.flat().map((name) => name + ".jpg")),
 ];
 const vertexShader = `
@@ -420,6 +421,34 @@ const fragmentShader = `
       highlight=vec3(1.,.8,.66)*(.05*fres+.064*pow(softKey,5.))*fill;
     #endif
   #endif
+  #if K>=118 && K<=123
+    // Warm room bounce and soft window light on the right-hand seat.
+    float key=max(0.,dot(n,normalize(vec3(.57,-.72,.59))));
+    float fill=clamp(dot(L,vec3(.39,.43,.18)),0.,1.16);
+    grain=.009;
+    #if K==118
+      col=texture2D(pic,U).rgb;
+      light=vec3(.58+.26*fill+.24*key);
+    #elif K==119
+      col=texture2D(pic,U).rgb;
+      light=vec3(.65+.2*fill+.13*key);
+      highlight=vec3(.046,.044,.042)*(.63*fres+pow(key,5.));
+    #elif K==120
+      // Only resolve the diagonal weave where the camera is close enough.
+      float thread=dot(P,vec3(551.,327.,630.));
+      float detail=1.-smoothstep(.15,.55,fwidth(thread));
+      col*=1.+.037*detail*cos(thread*6.283);
+      light=.44*L+vec3(.31+.39*key+.1*fres);
+    #elif K==121
+      float silk=pow(max(0.,dot(r,normalize(vec3(.57,-.52,.74)))),8.);
+      highlight=vec3(.044,.045,.065)*(.28+silk+.3*fres)*fill;
+    #elif K==122
+      float gloss=pow(max(0.,dot(r,normalize(vec3(-.26,-.53,.81)))),24.);
+      highlight=vec3(.068*fres+.18*gloss+.07*windowGlow)*fill;
+    #else
+      light=.26*L+vec3(.55+.27*key);
+    #endif
+  #endif
   ${miniatureFragment}
   ${winterFragment}
   vec3 rgb=col*light+highlight+grain*speck;
@@ -540,6 +569,8 @@ let active = 0,
   focusBay = 0,
   focusLevel = 0;
 const turtleShelfY = -5.9 + 0.9;
+// Outer seat centres, in world space after rotating Damir’s room.
+const kakaX = 0.31 - 1.042 * 0.74, vitoX = 0.31 + 1.042 * 0.74;
 function decode(bytes, textures, index) {
   const maze = index === 5;
   let cursor = 0;
@@ -591,6 +622,8 @@ function decode(bytes, textures, index) {
     92: "note.png",
     111: "kaka.jpg",
     116: "kaka.jpg",
+    118: "scaletta.jpg",
+    119: "scaletta.jpg",
   };
   function imageFor(k) {
     if (maze && k === 110) return byName("twig.png");
@@ -906,7 +939,7 @@ function pose(i) {
     [-1.6, -10.768, 1.46, 2.174, -0.126, fit(0.52, 0.483)],
     [-0.88, -11.71, 1.27, 2.089, -0.282, fit(0.39, 0.319)],
     // Both club posters, raised above the sofa on the entrance wall.
-    [0.31, -11.875, 1.56, 0, -0.219, fit(0.94, 0.62)],
+    [0.31, -11.875, 1.56, 0, -0.219, fit(0.94, 0.711)],
     // 25–28: travel between Damir and Slava in both directions.
     [-2.18, -13.43, 1.43, PI, -0.188, thin ? 86 : 67],
     thin
@@ -1085,8 +1118,8 @@ function pose(i) {
     [seam.x + 25.45, seam.y - 28.45, 1.48, PI / 2 - 0.69, -0.118, thin ? 97 : 70],
     [seam.x + 25.45, seam.y - 41.65, 1.48, PI / 2 + 0.43, -0.15, thin ? 99 : 71],
     // 96–97: seated portrait, then head and collar.
-    [0.38, -11.4, 1.02, -0.044, -0.236, fit(0.825, 0.445)],
-    [0.31, -10.54, 1.354, 0, -0.072, fit(0.325, 0.213)],
+    [kakaX - 0.18, -11.98, 1.22, 0.109, -0.246, fit(0.602, 0.375)],
+    [kakaX, -10.54, 1.354, 0, -0.072, fit(0.325, 0.213)],
     // 98–99: the shared computer and the seated view.
     [1.3, 0.75, 1.47, PI / 2, -0.26, fit(0.62, 0.85)],
     [
@@ -1105,6 +1138,9 @@ function pose(i) {
     [0.99, -4.88, 1.58, PI, -0.142, fit(0.635, 0.62)],
     // Both bays and the figures above the top shelf.
     [0.5, turtleShelfY, 1.39, -PI / 2, -0.054, fit(0.667, 0.446)],
+    // 105–106: Vito, then the portrait looking back along his eyeline.
+    [vitoX - 0.16, -11.98, 1.22, 0.059, -0.246, fit(0.602, 0.375)],
+    [vitoX - 0.145, -10.54, 1.351, 0.167, -0.054, fit(0.319, 0.213)],
   ];
   // Use the aisle beside the sofa for all screen sizes when travelling on paws.
   if (playing && i === 0) return [-1.31, 0.6, 1.46, -3.08, -0.18, 70];
@@ -1641,15 +1677,15 @@ function walk(dt) {
       }
     }
     if (active === 2) {
-      // The sofa leaves an aisle by Valera’s door. Give the shoes their
-      // own small footprint so both outer cushions remain approachable.
-      for (const [halfWidth, front] of [
-        [1.52, 1.66],
-        [0.53, 1.25],
+      // Keep the passage to Valera and the space between the shoes open.
+      for (const [center, halfWidth, front] of [
+        [0.31, 1.52, 1.66],
+        [kakaX, 0.47, 1.25],
+        [vitoX, 0.47, 1.22],
       ]) {
-        if (Math.abs(x - 0.31) < halfWidth && y > origin + front) {
-          if (Math.abs(oldX - 0.31) >= halfWidth)
-            x = 0.31 + Math.sign(oldX - 0.31) * halfWidth;
+        if (Math.abs(x - center) < halfWidth && y > origin + front) {
+          if (Math.abs(oldX - center) >= halfWidth)
+            x = center + Math.sign(oldX - center) * halfWidth;
           else y = origin + front;
         }
       }
@@ -2281,6 +2317,8 @@ function pick(a, b) {
         return go(view === 101 ? 102 : view === 102 ? 103 : 101);
       return go(view === 85 ? 86 : view === 86 ? 81 : 85);
     }
+    if (active === 2 && k >= 118 && k <= 123)
+      return go(view === 105 ? 106 : view === 106 ? 24 : 105);
     if (active === 2 && k >= 111 && k <= 116)
       return go(view === 96 ? 97 : view === 97 ? 24 : 96);
     if (k === 27) return show("expectation");
@@ -2607,6 +2645,8 @@ window.addEventListener("keydown", (e) => {
     return go(view === 102 ? 101 : 103);
   if (e.code === "Escape" && (view === 96 || view === 97))
     return go(view === 97 ? 96 : 24);
+  if (e.code === "Escape" && (view === 105 || view === 106))
+    return go(view === 106 ? 105 : 24);
   if (e.code === "Escape" && view === 77) return go(1);
   if (e.code === "Escape" && view === 80) return go(79);
   if (e.code === "KeyE" && !e.repeat) {
@@ -2772,7 +2812,7 @@ async function start() {
     prepareBook(art).then(done),
     geometryBytes("room.bin?v=51"),
     geometryBytes("valera.bin?v=57"),
-    geometryBytes("damir.bin?v=50"),
+    geometryBytes("damir.bin?v=58"),
     geometryBytes("slava.bin?v=35"),
     geometryBytes("sergey.bin?v=23"),
     geometryBytes("backrooms.bin?v=48"),
@@ -2856,6 +2896,8 @@ async function start() {
     "damir-clubs": [2, 24],
     kaka: [2, 96],
     "kaka-face": [2, 97],
+    scaletta: [2, 105],
+    "scaletta-face": [2, 106],
     "slava-door": [2, 25],
     "slava-return": [3, 27],
     "slava-table": [3, 29],

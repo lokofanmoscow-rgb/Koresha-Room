@@ -23,20 +23,30 @@ function visit(name, inspect) {
   }
 }
 
-test("Kaká sits between the club posters with clearance below both frames", () => {
+test("Kaká and Vito occupy the outer seats under Rubin and Spartak", () => {
   const lowerEdges = new Map();
-  let top = 0,
-    left = Infinity,
+  const top = [0, 0], faces = [[], []];
+  let left = Infinity,
     right = -Infinity;
-  let shirt = false,
-    trousers = false,
-    face = false;
+  let shirt = false, trousers = false, suit = false, tie = false;
+  const seats = new Set();
+  let texturedNeck = false;
   visit("damir", (layer, tint, x, y, z) => {
     if (layer === 28 || layer === 29)
       lowerEdges.set(layer, Math.min(z, lowerEdges.get(layer) ?? Infinity));
-    if (layer < 111 || layer > 116) return;
-    top = Math.max(top, z);
-    if (layer === 111 && Math.abs(x + 0.31) < 0.01 && y < -1.96) face = true;
+    if (layer === 5) {
+      assert.ok(tint !== 0x8c422d && tint !== 0xdec79e, "unexpected throw pillow");
+      if (tint === 0x325762 && z > 0.51)
+        seats.add(Math.round((x + 0.31) / 0.771));
+    }
+    if (layer < 111 || layer === 117 || layer > 123) return;
+    const person = layer >= 118 ? 1 : 0;
+    top[person] = Math.max(top[person], z);
+    if (layer === 111 || layer === 118) faces[person].push(x);
+    // Texture 118 must continue below the jaw, down to the shirt collar.
+    if (layer === 118 && z > 1.2 && z < 1.22 && y > -2.1) texturedNeck = true;
+    if (layer === 120 && tint === 0x22232e && z > 1) suit = true;
+    if (layer === 121 && z > 1) tie = true;
     if (layer !== 112) return;
     if (z < 0.55 && tint === 0x1c1d22) trousers = true;
     if (z > 1 && z < 1.15 && tint === 0xfcfbf7) {
@@ -45,10 +55,16 @@ test("Kaká sits between the club posters with clearance below both frames", () 
       right = Math.max(right, x);
     }
   });
-  assert.ok(face && shirt && trousers);
+  assert.ok(shirt && trousers && suit && tie && texturedNeck);
+  assert.deepEqual(seats, new Set([-1, 0, 1]));
   assert.ok(right - left > 0.45 && right - left < 0.55);
-  assert.ok(top > 1.4 && top < 1.53);
-  for (const layer of [28, 29]) assert.ok(lowerEdges.get(layer) - top > 0.1);
+  for (const [person, center] of [0.461, -1.081].entries()) {
+    const xs = faces[person];
+    assert.ok(xs.length > 0);
+    assert.ok(Math.abs((Math.min(...xs) + Math.max(...xs)) / 2 - center) < 0.01);
+    assert.ok(top[person] > 1.4 && top[person] < 1.53);
+    assert.ok(lowerEdges.get(28 + person) - top[person] > 0.1);
+  }
 });
 
 test("Madara wears two gloves, red plates and white leg wraps", () => {

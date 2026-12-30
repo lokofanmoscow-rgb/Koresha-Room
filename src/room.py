@@ -119,6 +119,8 @@ maps = {
     92: "note.png",
     111: "kaka.jpg",
     116: "kaka.jpg",
+    118: "scaletta.jpg",
+    119: "scaletta.jpg",
 }
 
 
@@ -651,7 +653,8 @@ for x in [-1.042, 0, 1.042]:
     rod("cf8246", (x - 0.464, 1.859, 0.422), (x + 0.464, 1.859, 0.422), 0.006, 5)
     for i in [-1, 0, 1]:
         soft("673219", x + 0.253 * i, 2.424, 0.704, 0.032, 0.022, 0.032, 5, 1, m=12)
-for j in [-1, 1]:
+# Leave the two end seats clear in Damir's room only.
+for j in (() if damir and "--echo" not in sys.argv else (-1, 1)):
     soft(
         "164443",
         1.31 * j,
@@ -1201,10 +1204,11 @@ if private:
         build_balloon(select_part, grid)
     elif damir:
         from damir import build_bag, build_cabinet, build_dish
-        import kaka
-
         if "--echo" not in sys.argv:
+            import kaka, scaletta
+
             kaka.build(select_part, grid)
+            scaletta.build(select_part, grid)
 
         build_cabinet(select_part, box, cyl, rod, soft, frame, grid, krombacher)
         build_dish(select_part, grid, soft, ty)
@@ -1373,7 +1377,7 @@ for (label, c, k), items in sorted(groups.items(), key=lambda item: item[0][2]):
         n = n[:, [1, 0, 2]] * (1, -1, 1)
     if (valera or damir) and (
         label in ("Кожаный диван", "Диван Хаширамы")
-        or label.startswith(("Мадара •", "Кака •", "Хаширама •"))
+        or label.startswith(("Мадара •", "Кака •", "Хаширама •", "Скалетта •"))
     ):
         # Keep the seat height and depth, including the contact points of
         # both sandals. Only the sofa is narrower between door and lamp.
@@ -1389,6 +1393,9 @@ for (label, c, k), items in sorted(groups.items(), key=lambda item: item[0][2]):
             p[:, 0] *= width
             n[:, 0] /= width
             n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-10)
+        # Align the pelvis with the centre of each outer seat before rotation.
+        if damir and label.startswith(("Кака •", "Скалетта •")):
+            p[:, 0] += 1.042 * 0.74 * (-1 if label.startswith("Кака •") else 1)
         if label == "Диван Хаширамы" or label.startswith("Хаширама •"):
             p[:, 0] += hashirama_x
         else:

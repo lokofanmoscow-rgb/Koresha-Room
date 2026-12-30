@@ -225,12 +225,12 @@ def hair(h):
     )
 
 
-def trousers(m):
+def trousers(m, ankles=(-55, -43)):
     m.oval(WOOL, (0, 0, 62), (19, 16, 11.6), 0.78, 32, 16)
     for s in (-1, 1):
         # The right foot is further forward. Each shin changes direction
         # at the turn-up; keep both heels on the carpet.
-        y = -55 if s == -1 else -43
+        y = ankles[0 if s == -1 else 1]
         sweep(
             m,
             WOOL,
@@ -487,51 +487,56 @@ def sleeves(m):
             m.wire(SEAM, ring, 0.107)
         m.oval(PEARL, (wrist + a) / 2 + [3.78 * s, -1.91, 0.85], (0.32, 0.57, 0.57))
         palm = np.array([s * 15.85, -39.4 - reach, 68])
+        hand(m, s, wrist, palm, b)
+
+
+def hand(m, s, wrist, palm, direction):
+    """Palm, thumb, four articulated fingers and nails in the wrist frame."""
+    sweep(
+        m,
+        SKIN,
+        [
+            (*(wrist - direction * 3), 3.39, 2.71),
+            (*wrist, 3.14, 2.47),
+            (*palm, 4.32, 2.11),
+            (*(palm + [0, -3.26, -0.78]), 4.19, 1.81),
+            (*(palm + [0, -5.44, -1.76]), 3.6, 0.69),
+        ],
+        18,
+        3,
+        0.009,
+        (1, 0, 0),
+    )
+    for i, length in enumerate([7.24, 8.27, 7.5, 5.94]):
+        u = i - 1.5
+        width = 1.04 - 0.054 * i
+        root = palm + [s * u * 1.99, -3.24, -0.82 - abs(u) * 0.17]
+        tip = root + [s * (u * 0.38 - 1.44), -length, -3.07]
         sweep(
             m,
             SKIN,
             [
-                (*(wrist - b * 3), 3.39, 2.71),
-                (*wrist, 3.14, 2.47),
-                (*palm, 4.32, 2.11),
-                (*(palm + [0, -3.26, -0.78]), 4.19, 1.81),
-                (*(palm + [0, -5.44, -1.76]), 3.6, 0.69),
+                (*root, width),
+                (*(root + [-s * 0.58, -length * 0.5, -0.8]), width),
+                (*(tip + [s * 0.25, 1.14, 1.03]), width * 0.83),
+                (*tip, width * 0.77),
+                (*(tip + [0, -0.34, -0.48]), 0.15),
             ],
-            18,
+            10,
             3,
-            0.009,
-            (1, 0, 0),
         )
-        for i, length in enumerate([7.24, 8.27, 7.5, 5.94]):
-            u = i - 1.5
-            width = 1.04 - 0.054 * i
-            root = palm + [s * u * 1.99, -3.24, -0.82 - abs(u) * 0.17]
-            tip = root + [s * (u * 0.38 - 1.44), -length, -3.07]
-            sweep(
-                m,
-                SKIN,
-                [
-                    (*root, width),
-                    (*(root + [-s * 0.58, -length * 0.5, -0.8]), width),
-                    (*(tip + [s * 0.25, 1.14, 1.03]), width * 0.83),
-                    (*tip, width * 0.77),
-                    (*(tip + [0, -0.34, -0.48]), 0.15),
-                ],
-                10,
-                3,
-            )
-            m.oval(NAIL, tip + [0, -0.26, 0.64], (0.56, 0.57, 0.16), 0.75, 10, 5)
-        sweep(
-            m,
-            SKIN,
-            [
-                (*(palm + [-s * 2.02, 2, -0.36]), 1.78),
-                (*(palm + [-s * 4.34, -0.7, -1.18]), 1.42),
-                (*(palm + [-s * 5.62, -3.9, -2.45]), 1.13),
-                (*(palm + [-s * 5.83, -5, -2.94]), 0.46),
-            ],
-            12,
-        )
+        m.oval(NAIL, tip + [0, -0.26, 0.64], (0.56, 0.57, 0.16), 0.75, 10, 5)
+    sweep(
+        m,
+        SKIN,
+        [
+            (*(palm + [-s * 2.02, 2, -0.36]), 1.78),
+            (*(palm + [-s * 4.34, -0.7, -1.18]), 1.42),
+            (*(palm + [-s * 5.62, -3.9, -2.45]), 1.13),
+            (*(palm + [-s * 5.83, -5, -2.94]), 0.46),
+        ],
+        12,
+    )
 
 
 def build(part, grid):
