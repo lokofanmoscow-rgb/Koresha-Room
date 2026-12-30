@@ -73,7 +73,9 @@ const art = (name) =>
       ? "art/damir.jpg?v=22"
       : name === "loko.jpg"
         ? "art/loko.jpg?v=21"
-        : "art/" + name;
+        : name === "standings-epl.jpg"
+          ? "art/standings-epl.jpg?v=62"
+          : "art/" + name;
 const maps = [
   "friends.jpg",
   "landscape.jpg",

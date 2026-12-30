@@ -36,6 +36,7 @@ for expression in [
     '"art/landscape.jpg?v=30"',
     '"art/damir.jpg?v=22"',
     '"art/loko.jpg?v=21"',
+    '"art/standings-epl.jpg?v=62"',
     '"art/" + name',
     '"kirill.bin?v=35"',
     '"room.bin?v=51"',
@@ -80,7 +81,7 @@ code = (
     + js
 )
 html = html.replace(
-    '<script defer src="room.js?v=61"></script>', "<script>" + code + "</script>"
+    '<script defer src="room.js?v=62"></script>', "<script>" + code + "</script>"
 )
 (build / "Koresha-Room.html").write_text(
     html + "<!--" + (docs / "credits.txt").read_text() + "-->"
