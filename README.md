@@ -38,7 +38,9 @@
 
 Слева от портрета Сергея на стене есть [синий контур](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=sergey-wall&v=46). Пройдите между полосами, чтобы попасть в [Закулисье](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=backrooms&v=46). У горы мебели можно обойти завал с двух сторон. Справа от входа находится [длинный коридор](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=backrooms-hall&v=46) с [боковым проходом](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=backrooms-side&v=46). Для выхода пройдите через синий контур в обратном направлении. Если потерялись, откройте «?» и нажмите «Вернуться к синему контуру».
 
-Встаньте в Закулисье лицом к синему контуру и пройдите вдоль стены вправо до [синего круга](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=pipe&v=59). Нажмите «залезть» или E. Сухая горка выведет в [поле](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=meadow&v=59). Идите между белыми оградами к [дому на холме](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=house&v=59). Дверь откроется сама. Пройдите в свет, чтобы вернуться к столу в комнате корешей. Весь путь можно пройти и за Мявса.
+В Закулисье пройдите мимо горы мебели в зал с колоннами. За последним рядом на дальней стене найдите [синий круг](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=pipe&v=60). Нажмите «залезть» или E. Сухая горка выведет в [поле](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=meadow&v=60). Идите между белыми оградами к [дому на холме](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=house&v=60). Дверь откроется сама. Пройдите в свет, чтобы вернуться к столу в комнате корешей. Весь путь можно пройти и за Мявса.
+
+После приземления у лужи обернитесь. Перед красным шезлонгом под зонтом лежит [собака](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=dog&v=60). Нажмите на неё, чтобы опустить камеру, и ещё раз, чтобы рассмотреть [морду](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=dog-face&v=60). Движение возвращает камеру на обычную высоту.
 
 Вдоль южной стены по обе стороны от синего контура спрятаны копии комнат [корешей](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=echo-friends&v=48) и [Валеры](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=echo-valera&v=48). Вдоль западной стены от входа к дальним колоннам идут комнаты [Дамира](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=echo-damir&v=48), [Славы](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=echo-slava&v=48), [Сергея](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=echo-sergey&v=48) и [Кирилла](https://lokofanmoscow-rgb.github.io/Koresha-Room/?view=echo-kirill&v=48). Из каждой можно выйти через тот же открытый проход. В копиях мебель неподвижна. Все действия с ней доступны в исходных комнатах.
 
@@ -191,14 +193,15 @@ ffmpeg -i "Goodbye To A World.mp3" -map_metadata -1 -vn -af 'atrim=end=177,afade
 
 ### Поле за трубой
 
-Сайт подгружает `docs/meadow.bin` при входе в Закулисье. Для запуска хватает готового файла в репозитории. Для повторного экспорта укажите путь к исходной сцене Blender.
+При входе в Закулисье игра подгружает поле из `docs/meadow.bin` и текстуру собаки из `docs/art/sable.jpg`. Оба файла есть в репозитории. Для повторного экспорта укажите путь к исходной сцене Blender.
 
 ```sh
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P src/dog.py
 blender -b --disable-autoexec /путь/к/Dreamcore-01-Home.blend --python-exit-code 1 -P src/meadow.py
 node --test tests/*.mjs
 ```
 
-Скрипт сохраняет геометрию, цвета вершин, высоты рельефа и границы препятствий. Зелёная дверь в саду исключена из экспорта. Анимация дверного полотна в доме, освещение прохода, ветер и вращение лопастей собраны в `src/meadow.js`. Форма горки и траектории камеры описаны в `src/slide.js`.
+Вначале `src/dog.py` собирает `build/Собака.blend`. В нём отдельные сетки для головы, туловища, лап, ушей, глаз, носа, усов и шерсти. Окрас и мягкие тени записаны в атрибут `Light`. Две первые координаты `CoatUV` задают положение на текстуре морды, третья задаёт вес текстуры. Если изображение недоступно, игра использует цвета вершин. Затем `src/meadow.py` добавляет модель в поле. Скрипт сохраняет геометрию, цвета вершин, высоты рельефа и границы препятствий. Зелёная дверь в саду исключена из экспорта. Анимация дверного полотна в доме, освещение прохода, ветер и вращение лопастей собраны в `src/meadow.js`. Форма горки и траектории камеры описаны в `src/slide.js`.
 
 ### Автономная версия
 

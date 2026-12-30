@@ -5,12 +5,45 @@ const { abs, sin, cos, hypot, min, floor } = Math;
 const { clamp, smoothstep } = T.MathUtils;
 export const threshold = 153.85;
 const groundZ = 6.299;
+export const dog = { x: -2.41, y: -1.79 };
+dog.angle = Math.atan2(-dog.x, dog.y - 2.34);
+
+// The sculpt faces -Y. Place the camera between the paws and the shoreline.
+export function dogPose(close, aspect) {
+  const d = close ? 1.25 : 2.28;
+  const height = close ? 0.653 : 1.0;
+  const look = close ? 0.415 : 0.285;
+  const fov =
+    (2 *
+      Math.atan(
+        (close ? 0.248 : aspect < 0.9 ? 0.448 : 0.507) / ((d - 0.18) * Math.min(aspect, 1)),
+      ) *
+      180) /
+    Math.PI;
+  return [
+    dog.x + d * sin(dog.angle),
+    dog.y - d * cos(dog.angle),
+    height,
+    -dog.angle,
+    Math.atan2(look - height, close ? d - 0.21 : d),
+    Math.min(93, fov),
+  ];
+}
+
 const doorAngle = -Math.PI * 0.51;
 const doorHalfWidth = 0.765;
 
 // metre grid sampled from the Blender terrain, with a 5 m border
 export function fieldMap(heights, bounds) {
   const boxes = bounds.map(([x, y, w, h, angle]) => [x, y, w, h, cos(angle), sin(angle)]);
+  boxes.push([
+    dog.x - 0.14 * sin(dog.angle),
+    dog.y + 0.14 * cos(dog.angle),
+    0.36,
+    0.51,
+    cos(dog.angle),
+    sin(dog.angle),
+  ]);
   function ground(x, y) {
     const u = clamp(x + 240, 0, 479.99),
       v = clamp(y + 200, 0, 479.99);
@@ -85,18 +118,39 @@ export function unpackMeadow(compressed) {
       c = new Uint8Array(3 * n);
     for (let i = 0; i < n; i++)
       for (let j = 0; j < 3; j++) {
-        p[3 * i + j] = pos[j * n + i] / 2000;
+        p[3 * i + j] = pos[j * n + i] / part.precision;
         c[3 * i + j] = rgb[j * n + i];
       }
     part.geometry = new T.BufferGeometry();
     part.geometry.setAttribute("position", new T.BufferAttribute(p, 3));
     part.geometry.setAttribute("tint", new T.BufferAttribute(c, 3, true));
     part.geometry.setIndex(new T.BufferAttribute(new Uint32Array(delta(count).buffer), 1));
+    if (part.mapped)
+      part.geometry.setAttribute(
+        "coatUV",
+        new T.BufferAttribute(read(Uint16Array, n * 3), 3, true),
+      );
   }
   return { map, parts: meta.parts };
 }
 
+// Shared by the grass and the terrain so the flattened patch follows the dog.
+const restingPlace = `
+  float bed(vec2 p) {
+    vec2 d=p-vec2(${dog.x},${dog.y});
+    const float a=${dog.angle};
+    vec2 q=mat2(cos(a),-sin(a),sin(a),cos(a))*d;
+    return length((q-vec2(.045,.115))/vec2(.57,.823));
+  }`;
 const vertexShader = `
+  ${restingPlace}
+  #ifdef DOG
+    varying vec3 localPos, worldNormal;
+  #endif
+  #ifdef PAINTED
+    attribute vec3 coatUV;
+    varying vec3 vPaint;
+  #endif
   attribute vec3 tint;
   varying vec3 P,C;
   uniform float seconds;
@@ -104,6 +158,18 @@ const vertexShader = `
   void main() {
     P=(modelMatrix*vec4(position,1.)).xyz;
     C=tint;
+    #ifdef PAINTED
+      vPaint=coatUV;
+    #endif
+    #ifdef DOG
+      // Slow ribcage expansion at rest. The paws stay planted.
+      float breath=.5+.5*sin(seconds*1.72);
+      float chest=smoothstep(.08,.31,position.z)*(1.-smoothstep(.19,.62,position.y));
+      P.z+=.004*breath*chest;
+      P.xy+=.009*breath*chest*mat3(modelMatrix)[0].xy*position.x;
+      localPos=position;
+      worldNormal=mat3(modelMatrix)*normal;
+    #endif
     #ifdef GRASS
       float tip=clamp((tint.g-.16)*2.1,0.,1.);
       float breeze=sin(1.7*P.x+P.y*.79+seconds*1.52)+.53*sin(P.y*2.7-seconds*2.33);
@@ -113,15 +179,65 @@ const vertexShader = `
       P.xy+=away*crush*.72;
       P.z-=.19*tip*crush;
       C*=1.-crush*.27;
+      float radius=bed(P.xy);
+      if(radius<1.6){
+        P.z*=.022+.978*smoothstep(.92,1.58,radius);
+        C*=.36+.64*smoothstep(.70,1.33,radius);
+      }
     #endif
     gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
   }`;
 const fragmentShader = `
+  ${restingPlace}
+  #ifdef DOG
+    varying vec3 localPos,worldNormal;
+    uniform sampler2D fibres;
+  #endif
   varying vec3 P,C;
+  #ifdef PAINTED
+    uniform sampler2D sableMap;
+    varying vec3 vPaint;
+  #endif
   uniform float opened;
   uniform vec3 feet;
   void main(){
     vec3 col=C;
+    #ifdef PAINTED
+      col=mix(col,texture2D(sableMap,vPaint.xy).rgb,vPaint.z);
+    #endif
+    #if defined(LAND) || defined(POOL)
+      col*=.36+.64*smoothstep(.59,1.26,bed(P.xy));
+    #endif
+    #ifdef DOG
+      #if defined(DOG_COAT) || defined(DOG_FUR)
+        // Fine guard hairs under the geometric tufts. The two projections
+        // run down the sides of the chest and back along the haunches.
+        vec3 p=localPos;
+        vec2 face=vec2(p.x+.24*p.y,p.z+.63*p.y);
+        float slant=sin(p.x*11.)*.26;
+        vec2 stroke=vec2(face.x-face.y*slant,face.y*.24);
+        vec2 flank=vec2(p.x+p.z*.6,p.y*.19);
+        vec2 uv=mix(stroke,flank,smoothstep(-.16,.19,p.y));
+        float hair=texture2D(fibres,uv*3.1).r-.5;
+        float fleck=texture2D(fibres,vec2(p.x-p.z*.31,p.y+p.z*.31)*1.44).r-.5;
+        col*=1.+.39*hair+.18*fleck;
+        col*=.72+.28*smoothstep(.002,.063,P.z);
+      #endif
+      #if defined(DOG_EYES) || defined(DOG_NOSE)
+        vec3 v=normalize(cameraPosition-P);
+        vec3 n=normalize(worldNormal);
+        vec3 r=reflect(-v,n);
+        float top=smoothstep(.22,.73,r.z);
+        float spot=pow(max(0.,dot(r,normalize(vec3(.8,.32,.54)))),44.);
+        #ifdef DOG_EYES
+          col*=.72;
+          col+=vec3(.017,.021,.028)*top+.15*spot;
+        #else
+          float pores=texture2D(fibres,localPos.xz*4.6).r;
+          col+=vec3(.065,.067,.08)*(top+.92*spot)*pores;
+        #endif
+      #endif
+    #endif
     #ifdef HALL
       // Warm spill from the far door along the inner walls and floor.
       vec3 q=P-vec3(0.,${threshold},7.50);
@@ -144,13 +260,32 @@ const fragmentShader = `
     gl_FragColor=vec4(col+grain*.023,1.);
   }`;
 
-export function createMeadow(bytes) {
+export function createMeadow(bytes, sableMap = null) {
   const { map, parts } = unpackMeadow(bytes);
   const root = new T.Group(),
     hinge = new T.Group();
   hinge.position.set(-doorHalfWidth, threshold, groundZ);
   root.add(hinge);
+  const pet = new T.Group();
+  pet.name = "Собака у шезлонга";
+  pet.position.set(dog.x, dog.y, map.ground(dog.x, dog.y));
+  pet.rotation.z = dog.angle;
+  root.add(pet);
+  const grain = new Uint8Array(256 * 256);
+  let seed = 501;
+  for (let i = 0; i < grain.length; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    grain[i] = seed >>> 24;
+  }
+  const fibres = new T.DataTexture(grain, 256, 256, T.RedFormat);
+  fibres.generateMipmaps = true;
+  fibres.minFilter = T.LinearMipmapLinearFilter;
+  fibres.magFilter = T.LinearFilter;
+  fibres.wrapS = fibres.wrapT = T.RepeatWrapping;
+  fibres.needsUpdate = true;
   const uniforms = {
+    fibres: { value: fibres },
+    sableMap: { value: sableMap },
     seconds: { value: 0 },
     opened: { value: 0 },
     feet: { value: new T.Vector3() },
@@ -158,19 +293,28 @@ export function createMeadow(bytes) {
   const materials = {},
     grass = [],
     blades = [];
-  for (const { kind, geometry, transforms, center, axis, rate } of parts) {
+  for (const { kind, geometry, transforms, center, axis, rate, mapped } of parts) {
     const key = kind === "path" ? "grass" : kind;
+    const isDog = kind.startsWith("dog_");
+    if (kind === "dog_nose" || kind === "dog_eyes") geometry.computeVertexNormals();
     const material = (materials[key] ??= new T.ShaderMaterial({
       uniforms,
       vertexShader,
       fragmentShader,
       side: T.DoubleSide,
-      defines: { [key === "door" ? "LEAF" : key.toUpperCase()]: 1 },
+      defines: {
+        ...(mapped && sableMap ? { PAINTED: 1 } : {}),
+        ...(isDog ? { DOG: 1 } : {}),
+        [key === "door" ? "LEAF" : key.toUpperCase()]: 1,
+      },
     }));
     function add(matrix) {
       const mesh = new T.Mesh(geometry, material);
       if (matrix) mesh.applyMatrix4(new T.Matrix4().set(...matrix));
-      if (kind === "door") {
+      if (isDog) {
+        mesh.name = kind;
+        pet.add(mesh);
+      } else if (kind === "door") {
         geometry.translate(-hinge.position.x, -threshold, -groundZ);
         hinge.add(mesh);
       } else {
@@ -227,8 +371,10 @@ export function createMeadow(bytes) {
   root.add(halo);
   let time = 0,
     opening = 0;
+  const tufts = pet.getObjectByName("dog_fur");
   const field = {
     root,
+    pet,
     ...map,
     get open() {
       return uniforms.opened.value;
@@ -239,6 +385,9 @@ export function createMeadow(bytes) {
       hinge.rotation.z = 0;
     },
     update(dt, x, y) {
+      const range = hypot(dog.x - x, dog.y - y);
+      pet.visible = range < 28;
+      tufts.visible = range < 6;
       time += dt;
       uniforms.seconds.value = time;
       uniforms.feet.value.set(x, y, map.ground(x, y));

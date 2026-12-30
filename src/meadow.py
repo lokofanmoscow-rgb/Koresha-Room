@@ -121,10 +121,12 @@ parts = []
 payload = [heights().tobytes()]
 
 
-def write(kind, mesh, **extra):
+def write(kind, mesh, precision=2000, **extra):
     xyz, rgb, tri = mesh
-    parts.append(dict(kind=kind, n=len(xyz), count=tri.size, **extra))
-    payload.extend([delta(np.rint(xyz.T * 2000)), rgb.T.tobytes(), delta(tri)])
+    parts.append(
+        dict(kind=kind, n=len(xyz), count=tri.size, precision=precision, **extra)
+    )
+    payload.extend([delta(np.rint(xyz.T * precision)), rgb.T.tobytes(), delta(tri)])
 
 
 for (kind, _), group in groups.items():
@@ -150,6 +152,31 @@ for o in rotors:
         axis=(axis / np.linalg.norm(axis)).tolist(),
         rate=rate,
     )
+
+# Retain local coordinates and finer quantization for the whiskers and eyes.
+# Only load our generated meshes. No second world or camera enters the field.
+dog = Path("build/Собака.blend")
+with bpy.data.libraries.load(str(dog.resolve())) as (source, dest):
+    dest.objects = sorted(source.objects)
+surfaces = defaultdict(list)
+textures = defaultdict(list)
+for obj in dest.objects:
+    if obj.type == "MESH":
+        kind = obj.data.materials[0].name
+        surfaces[kind].append(geometry(obj, True))
+        attr = obj.data.attributes.get("CoatUV")
+        textures[kind].append(
+            array(attr.data, "vector", 3)
+            if attr
+            else np.zeros((len(obj.data.vertices), 3), "f")
+        )
+for surface, meshes in surfaces.items():
+    uv = np.concatenate(textures[surface])
+    mapped = bool(uv[:, 2].any())
+    write("dog_" + surface, merge(meshes), precision=12000, mapped=mapped)
+    if mapped:
+        payload.append(np.rint(uv * 65535).astype("<u2").tobytes())
+
 
 assert len(rotors) == 22 and len(boxes) == 56
 meta = json.dumps({"parts": parts, "boxes": boxes}, separators=(",", ":")).encode()

@@ -5,7 +5,7 @@ import {
 } from "./terminal.js";
 import { createStandings } from "./standings.js";
 import { createLift } from "./lift.js";
-import { createMeadow, fieldSpeed, threshold } from "./meadow.js";
+import { createMeadow, fieldSpeed, threshold, dog, dogPose } from "./meadow.js";
 import { createSlide, mouth, flightPose, fallingPose } from "./slide.js";
 import { createRunner } from "./runner.js";
 import { upperAudio, liftEffects } from "./upper-audio.js";
@@ -884,7 +884,8 @@ const tableY = () => -5.9 * active - 0.07;
 function pose(i) {
   const ratio = innerWidth / innerHeight;
   if (i === catView) return cat.followPose(ratio);
-  if (i === 107) return [mouth.x, mouth.y - 1.77, 1.5, 0, -.12, clamp(118 - ratio * 24, 76, 111)];
+  if (i === 110 || i === 111) return dogPose(i === 111, ratio);
+  if (i === 107) return [mouth.x, mouth.y + 1.77, 1.5, PI, -.12, clamp(118 - ratio * 24, 76, 111)];
   if (i === 108) return flightPose(1.18, ratio < 1);
   if (i === 109) return [0,143,field.ground(0,143)+1.62,0,-.045,ratio < .86 ? 90 : 64];
   const thin = ratio < 0.86;
@@ -1188,15 +1189,18 @@ function moveCamera(i, dest, instant = false) {
 }
 const slide = createSlide();
 const flash = $("#doorLight");
-let field, fieldPromise, waiting, travel;
+let field, fieldPromise, waiting, travel, standingUp;
 
 function loadField() {
   // Start loading once inside the maze. A network failure must not block
   // the rest of the game or prevent another attempt at the slide.
-  fieldPromise ??= fetch("meadow.bin?v=59")
-    .then(async response => {
+  fieldPromise ??= Promise.all([
+    fetch("meadow.bin?v=60"),
+    new T.TextureLoader().loadAsync(art("sable.jpg")).catch(() => null),
+  ])
+    .then(async ([response, sableMap]) => {
       if (!response.ok) throw Error("Не удалось загрузить поле");
-      field = createMeadow(new Uint8Array(await response.arrayBuffer()));
+      field = createMeadow(new Uint8Array(await response.arrayBuffer()), sableMap);
       rooms[7].add(field.root);
       return field;
     })
@@ -1742,6 +1746,10 @@ function walk(dt) {
   const dx = speed * (right * cos(yaw) + front * sin(yaw));
   const dy = speed * (front * cos(yaw) - right * sin(yaw));
   if (active === 7) {
+    // The first step after a close-up restores both eye level and the walking lens.
+    const height = z - field.ground(x, y);
+    if (!playing && height < 1.61 && !standingUp)
+      standingUp = { height, fov, time: reduced() ? .4 : 0 };
     [x, y] = field.move(x, y, dx, dy, field.open);
     z = field.ground(x, y) + 1.62;
     if (Math.abs(x) < .66 && y >= threshold - .18 && field.open > .93) throughLight();
@@ -2254,6 +2262,16 @@ function frame(t) {
     }
     if (!travel && !held && !crossing && !seated && !drinking && !resting && !lift.trip.ride)
       walk(dt);
+    if (standingUp) {
+      if (active !== 7 || travel || view !== -1) standingUp = null;
+      else {
+        standingUp.time += elapsed;
+        const t = T.MathUtils.smoothstep(standingUp.time, 0, .4);
+        z = field.ground(x, y) + T.MathUtils.lerp(standingUp.height, 1.62, t);
+        fov = T.MathUtils.lerp(standingUp.fov, innerWidth < innerHeight ? 90 : 68, t);
+        if (t === 1) standingUp = null;
+      }
+    }
     if (active === 7 && rooms[7].visible) {
       field.update(elapsed, x, y);
       if (!travel) flash.style.opacity = Math.abs(x) < .8 && field.open > .93
@@ -2444,8 +2462,14 @@ function monitorUV(event) {
   return ray.intersectObject(footballScreen, false)[0]?.uv;
 }
 function pick(a, b) {
-  if (travel || active === 7 || resting || seated || drinking || crossing) return;
+  if (travel || resting || seated || drinking || crossing) return;
   aimRay(a, b);
+  if (active === 7) {
+    if (!playing && !anim && hypot(x - dog.x, y - dog.y) < 5.3 &&
+        ray.intersectObject(field.pet.getObjectByName("dog_coat")).length)
+      go(view === 110 ? 111 : 110);
+    return;
+  }
   if (active === 5) {
     if (nearSlide() && ray.ray.distanceToPoint(mouth) < .85) return climb();
     if (ray.ray.distanceToPoint(lift.button) < 0.12) useDoor(lift);
@@ -2798,6 +2822,7 @@ window.addEventListener("keydown", (e) => {
     e.metaKey
   )
     return;
+  if (e.code === "Escape" && view === 111) return go(110);
   if (e.code === "Escape" && view === catView) return go(0);
   if (e.code === "Escape" && (view === 85 || view === 86))
     return go(view === 86 ? 85 : 81);
@@ -3085,6 +3110,8 @@ async function start() {
     pipe: [5, 107],
     meadow: [7, 108],
     house: [7, 109],
+    dog: [7, 110],
+    "dog-face": [7, 111],
     "backrooms-return": [5, 53],
     "backrooms-hall": [5, 54],
     "backrooms-side": [5, 55],
@@ -3133,6 +3160,7 @@ async function start() {
   resize();
   camera.position.set(x, y, z);
   if (initial === catView) cat.update(0, camera, true);
+  if (index === 7) field.update(0, x, y);
   window.addEventListener("resize", resize);
   draw();
   $("#wait").remove();

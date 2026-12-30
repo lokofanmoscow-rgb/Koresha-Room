@@ -3,7 +3,7 @@ import { seam, flume } from "./backrooms.js";
 
 const { sin, cos, atan2, hypot, PI } = Math;
 const { lerp, smoothstep } = T.MathUtils;
-export const mouth = new T.Vector3(seam.x + flume.offset, seam.y, flume.height);
+export const mouth = new T.Vector3(seam.x + flume.offset, seam.y - flume.depth, flume.height);
 const outlet = new T.Vector3(0, -0.7, 3.05);
 const vertexShader = `
   varying vec3 P,N;
@@ -110,10 +110,14 @@ export function createSlide() {
     }),
   );
   root.add(rim);
-  root.position.copy(mouth);
+  function reset() {
+    root.position.copy(mouth);
+    root.rotation.z = PI;
+  }
+  reset();
   const fieldOrigin = outlet.clone().sub(path.getPoint(1));
   function sample(u, portrait, steady) {
-    const p = path.getPointAt(u).add(root.position);
+    const p = path.getPointAt(u);
     const t = path.getTangentAt(u);
     const next = path.getTangentAt(Math.min(1, u + 0.028));
     const turn = next.x * t.y - next.y * t.x;
@@ -123,6 +127,10 @@ export function createSlide() {
     p.y -= t.x * sway;
     p.z -= 0.091 * wave;
     t.lerp(next, 0.42);
+    // The north exit of the maze and the garden path face opposite ways.
+    // Transform camera and shell together inside the blind bend.
+    p.applyQuaternion(root.quaternion).add(root.position);
+    t.applyQuaternion(root.quaternion);
     const yaw = atan2(t.x, t.y),
       pitch = atan2(t.z, hypot(t.x, t.y));
     return {
@@ -136,10 +144,9 @@ export function createSlide() {
     length,
     moveToField() {
       root.position.copy(fieldOrigin);
+      root.rotation.z = 0;
     },
-    reset() {
-      root.position.copy(mouth);
-    },
+    reset,
   };
 }
 
